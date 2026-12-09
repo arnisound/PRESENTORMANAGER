@@ -57,7 +57,7 @@ export class ServerStats {
 // Rapport complet à joindre à une demande d'assistance (sans jetons ni code PIN).
 export function diagnosticReport({ store, version, dataDir, screens, perf, osc, check }) {
   const s = store.state;
-  const { guestToken, apiToken, ...settings } = s.settings;
+  const { guestToken, apiToken, streamKey, ...settings } = s.settings;
   let disk = null;
   try { const st = fs.statfsSync?.(dataDir); if (st) disk = { freeGB: +(st.bavail * st.bsize / 1024 ** 3).toFixed(1) }; } catch {}
   return {

@@ -6,7 +6,7 @@ import { extSectionHtml, bindExt } from './prefs-ext.js';
 
 const SECTIONS = [
   ['brand', 'Entreprise (logo)'], ['video', 'Vidéo et performances'], ['audio', 'Audio'], ['play', 'Lecture'], ['regie', 'Régie et télécommande'], ['outputs', 'Sorties et rendu'], ['lt', 'Bandeau et habillage'],
-  ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['ext', 'OSC, MIDI et timecode'], ['system', 'Système et sauvegarde'],
+  ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['ext', 'OSC, MIDI et timecode'], ['rec', 'Enregistrement et streaming'], ['system', 'Système et sauvegarde'],
 ];
 
 export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
@@ -143,6 +143,23 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     } else if (section === 'ext') {
       h = extSectionHtml({ st: st(), row, chk, num, info, ext, audioInputs });
       if (!audioInputs && st().tcSource === 'ltc') navigator.mediaDevices?.enumerateDevices().then((d) => { audioInputs = d.filter((x) => x.kind === 'audioinput'); render(); }).catch(() => {});
+    } else if (section === 'rec') {
+      const desk = !!window.presenthor?.chooseRecFolder;
+      const outs = S().outputs.filter((o) => !['presenter', 'multiview'].includes(o.source));
+      const presets = [['', 'Choisir un service…'], ['rtmp://a.rtmp.youtube.com/live2', 'YouTube'], ['rtmps://live-api-s.facebook.com:443/rtmp', 'Facebook'], ['rtmps://rtmp-global.cloud.vimeo.com:443/live', 'Vimeo'], ['rtmp://live.twitch.tv/app', 'Twitch'], ['rtmps://www.linkedin.com/live', 'LinkedIn (adresse fournie par LinkedIn)']];
+      h = `<p class="hint">Boutons <b>● REC</b> et <b>◉ LIVE</b> dans le bandeau de la régie. L'image et le son de la sortie choisie sont encodés par l'app Mac/PC (H.264 + AAC) ; l'enregistrement et la diffusion peuvent tourner en même temps. En cas de coupure réseau, la diffusion reprend toute seule.</p>`
+        + row('Sortie enregistrée / diffusée', `<select data-pref="recOutput">${opt(outs.map((o) => [o.id, o.name]), s.recOutput || 'out_public')}</select>`, 'Son compris, même si cette sortie est muette dans la salle.')
+        + row('Résolution', `<span class="row">${num('recWidth', 320, 3840)}<span>×</span>${num('recHeight', 180, 2160)}</span>`, 'Prise en compte au prochain démarrage.')
+        + row('Images par seconde', sel('recFps', [[25, '25'], [30, '30'], [50, '50'], [60, '60']]))
+        + `<h4>Enregistrement</h4>`
+        + row('Dossier', desk ? `<div class="row wrap"><code class="link" data-rec-folder>${esc(s.recFolder || '…')}</code><button class="btn sm" data-rec-choose>Choisir…</button><button class="btn sm" data-rec-open>Ouvrir</button></div>` : txt('recFolder', 'Vidéos/PresenThor'), 'Un fichier MP4 par enregistrement, lisible même si l\'ordinateur s\'arrête brutalement.')
+        + row('Débit vidéo', num('recBitrate', 1000, 50000, 500, 'kb/s'), '8 000 à 12 000 conseillé en 1080p.')
+        + `<h4>Diffusion en direct (RTMP)</h4>`
+        + row('Service', `<select data-rec-preset>${opt(presets, '')}</select>`)
+        + row('Adresse du serveur', txt('streamUrl', 'rtmp://…'))
+        + row('Clé de diffusion', `<input type="password" data-pref="streamKey" value="${esc(s.streamKey || '')}" placeholder="clé fournie par le service" autocomplete="off">`, 'Jamais affichée ailleurs ni incluse dans le rapport de diagnostic.')
+        + row('Débit vidéo', num('streamBitrate', 1000, 20000, 500, 'kb/s'), '4 500 à 6 000 conseillé en 1080p ; vérifiez le débit montant de la connexion.');
+      if (desk) window.presenthor.recFolder().then((f) => { const c = main.querySelector('[data-rec-folder]'); if (c) c.textContent = f; });
     } else if (section === 'system') {
       const conv = (info.converters || []).map((c) => ({ libreoffice: 'LibreOffice', powerpoint: 'PowerPoint', keynote: 'Keynote' }[c]));
       h = row('Conversion PowerPoint / Keynote', `<span>${conv.length ? conv.join(', ') : 'aucun logiciel — installez LibreOffice (gratuit)'}</span>`)
@@ -176,6 +193,8 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     const sec = t.closest('[data-sec]');
     if (sec) { section = sec.dataset.sec; return render(); }
     if (t.closest('[data-sinks-ask]')) return loadSinks(true);
+    if (t.closest('[data-rec-open]')) return window.presenthor?.openRecFolder();
+    if (t.closest('[data-rec-choose]')) { const f = await window.presenthor?.chooseRecFolder(); if (f) { await save('recFolder', f); render(); } return; }
     if (t.dataset.copy) { navigator.clipboard.writeText(t.dataset.copy).then(() => toast('Copié')); return; }
     if (t.dataset.regen) {
       if (!confirm('Générer un nouveau ' + (t.dataset.regen === 'apiToken' ? 'jeton ? L\'ancien ne fonctionnera plus.' : 'lien ? L\'ancien ne fonctionnera plus.'))) return;
@@ -192,6 +211,7 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
       toast(r.ok ? 'Show importé' : 'Import impossible');
       return;
     }
+    if (el.dataset.recPreset !== undefined) { if (el.value) { await save('streamUrl', el.value); render(); } return; }
     if (el.dataset.compPref) return send({ type: 'comp.settings', [el.dataset.compPref]: el.checked });
     if (el.dataset.sink) {
       const d = sinks.find((x) => x.deviceId === el.value);

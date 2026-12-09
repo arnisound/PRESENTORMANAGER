@@ -81,6 +81,10 @@ L'interface fonctionne comme une table de mixage vidéo : une **grille de calque
 - **Plein écran des sorties** (app Mac / PC) : **Échap** ou double-clic dans la sortie pour revenir en fenêtre, **Ctrl+Alt+F** (⌘+Alt+F) depuis n'importe où, ou bouton dans l'onglet *Sorties*.
 - **Public** : sondages en direct (QR code, résultats animés), nuage de mots, questions modérées.
 - **Direct** : message au présentateur, bandeau nom / fonction, écran noir.
+- **Conducteur façon QLab** (onglet *Conducteur*) : liste d'étapes (colonne, clip, diapo, bandeau, noir, son, chrono…) jouées une à une avec le gros bouton **GO** ou la barre espace (Maj+espace : revenir). Une étape peut enchaîner la suivante toute seule après un délai.
+- **Bandeaux animés** (*Préférences → Bandeau et habillage*) : six modèles (actualités, minimal, verre, carte, bande, néon) avec aperçu cliquable, logo de l'entreprise, animation d'entrée et de sortie.
+- **Vumètres** : niveau de chaque calque et du master dans la régie, mesurés sur la sortie qui diffuse le son (crête, maintien, zone rouge).
+- **Enregistrement et streaming du programme** (app Mac / PC, *Préférences → Enregistrement et streaming*) : boutons **● REC** et **◉ LIVE** dans le bandeau. L'image et le son de la sortie choisie sont encodés en H.264 + AAC : fichier MP4 (lisible même après un arrêt brutal) et/ou diffusion RTMP vers YouTube, Facebook, Vimeo, Twitch… en même temps. Durée, débit et alertes dans la régie ; reprise automatique après une coupure réseau. La clé de diffusion n'apparaît jamais dans le rapport de diagnostic.
 - **Chronomètre réglable** : affiché toujours, seulement quand il tourne (par défaut) ou jamais ; à activer séparément sur la régie, le retour présentateur et la télécommande. Un clic sur le chrono de la régie ouvre son réglage rapide (durée, mode, départ, remise à zéro, affichage).
 - **Préférences** (bouton ⚙), par thèmes :
   - lecture ;
@@ -214,6 +218,7 @@ Autres commandes disponibles : `next`, `prev`, `blackout`, `clear`, `clear-layer
 | B | Écran noir |
 | Suppr | Retirer le clip sélectionné de sa case |
 | Ctrl/⌘+Z · Ctrl/⌘+Maj+Z | Annuler · rétablir |
+| Espace · Maj+Espace | GO du conducteur · étape précédente |
 | Ctrl+Alt+F (⌘+Alt+F) | Sortir toutes les sorties du plein écran |
 
 ## Architecture
@@ -235,7 +240,8 @@ public/
   remote/      Télécommande smartphone
   vote/        Page publique (votes, questions)
 electron/      App Mac/PC : serveur embarqué, sorties plein écran par écran physique,
-               réception NDI (preload), publication NDI (ndi-out), pilote PowerPoint (ppt)
+               réception NDI (preload), publication NDI (ndi-out), pilote PowerPoint (ppt),
+               enregistrement / streaming du programme avec ffmpeg (recorder)
 test/          Tests de la logique de régie et du mapping (npm test)
 ```
 

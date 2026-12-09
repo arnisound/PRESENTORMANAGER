@@ -1250,7 +1250,34 @@ function renderGo() {
   b.classList.toggle('auto', !!run.autoAt && run.autoAt > Date.now());
 }
 
+// Enregistrement et streaming du programme (encodés par l'app Mac/PC).
+const durOf = (t) => { const s = Math.max(0, Math.floor((Date.now() - t) / 1000)); const p = (n) => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60); };
+for (const kind of ['rec', 'stream']) {
+  $(`#${kind}-btn`).onclick = async () => {
+    const on = !!S.live[kind]?.on;
+    if (on && !confirm(kind === 'rec' ? 'Arrêter l’enregistrement ?' : 'Arrêter la diffusion en direct ?')) return;
+    const r = await client.send({ type: `${kind}.${on ? 'stop' : 'start'}` });
+    if (r?.error) toast(r.error, 5000);
+    else if (!on) toast(kind === 'rec' ? 'Enregistrement démarré' : 'Diffusion en direct démarrée');
+  };
+}
+function renderRec() {
+  for (const kind of ['rec', 'stream']) {
+    const v = S?.live?.[kind];
+    const b = $(`#${kind}-btn`);
+    b.classList.toggle('on', !!v?.on);
+    b.classList.toggle('warn', !!(v?.error || v?.slow));
+    b.querySelector('[data-dur]').textContent = v?.on ? durOf(v.startedAt) : '';
+    const base = kind === 'rec' ? 'Enregistrer le programme dans un fichier vidéo (app Mac/PC)' : 'Diffuser le programme en direct (Préférences → Enregistrement et streaming)';
+    b.title = v?.on
+      ? [kind === 'rec' ? `Enregistrement : ${v.file || ''}` : 'Diffusion en direct', v.kbps ? `${v.kbps} kb/s` : '', v.slow ? 'encodage en retard : baissez la résolution ou le débit' : '', v.error ? `Problème : ${v.error} (nouvel essai automatique)` : '', 'Cliquer pour arrêter'].filter(Boolean).join('\n')
+      : base;
+  }
+}
+setInterval(() => { if (S?.live?.rec?.on || S?.live?.stream?.on) renderRec(); }, 1000);
+
 function renderSafety() {
+  renderRec();
   const h = S.history || {};
   $('#undo').disabled = !h.undo || S.live.locked; $('#undo').title = h.undo ? `Annuler : ${h.undoLabel} (Ctrl/⌘+Z)` : 'Rien à annuler';
   $('#redo').disabled = !h.redo || S.live.locked; $('#redo').title = h.redo ? `Rétablir : ${h.redoLabel} (Ctrl/⌘+Maj+Z)` : 'Rien à rétablir';

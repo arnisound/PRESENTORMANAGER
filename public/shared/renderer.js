@@ -1268,14 +1268,16 @@ export function setGain(el, g) {
   if (!el) return;
   g = Math.max(0, Math.min(4, Number.isFinite(g) ? g : 1));
   // Vumètres actifs (sortie qui diffuse le son) : tout passe par le graphe audio pour être mesuré.
-  if (!el._gain && g <= 1 && !window.__ptMeters) { if (el.volume !== g) el.volume = g; return; }
+  // Capture (enregistrement / streaming) : tout le son rejoint le bus de capture commun.
+  const cap = window.__ptCapture;
+  if (!el._gain && g <= 1 && !window.__ptMeters && !cap) { if (el.volume !== g) el.volume = g; return; }
   if (!el._gain) {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      const ctx = new AC({ latencyHint: 'playback' });
+      const ctx = cap ? cap.ctx : new AC({ latencyHint: 'playback' });
       const src = el.srcObject ? ctx.createMediaStreamSource(el.srcObject) : ctx.createMediaElementSource(el);
       const gain = ctx.createGain();
-      src.connect(gain).connect(ctx.destination);
+      src.connect(gain).connect(cap ? cap.bus : ctx.destination);
       const an = ctx.createAnalyser();
       an.fftSize = 1024;
       gain.connect(an);
@@ -1283,7 +1285,7 @@ export function setGain(el, g) {
       if (el.srcObject) el.volume = 0; // flux en direct : le son passe par le graphe
       const resume = () => { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); };
       resume(); el.addEventListener('play', resume);
-      if (el._sink) ctx.setSinkId?.(el._sink).catch(() => {});
+      if (el._sink && !cap) ctx.setSinkId?.(el._sink).catch(() => {});
     } catch { el.volume = Math.min(1, g); return; }
   }
   if (!el.srcObject && el.volume !== 1) el.volume = 1;
@@ -1292,6 +1294,7 @@ export function setGain(el, g) {
 // Carte son d'un élément (avec ou sans graphe de gain).
 function setSink(el, id) {
   el._sink = id;
+  if (window.__ptCapture) return;
   if (el._ctx?.setSinkId) { if (el._ctx.sinkId !== id) el._ctx.setSinkId(id).catch(() => {}); return; }
   if (el.setSinkId && el.sinkId !== id) el.setSinkId(id).catch(() => {});
 }

@@ -10,6 +10,10 @@ const outputId = params.get('id');
 // Aperçu intégré à l'éditeur de mapping : muet, sans iframe, non compté comme écran.
 const previewMode = params.get('preview') === '1';
 if (previewMode) document.documentElement.classList.add('preview-mode');
+// Capture pour l'enregistrement / le streaming (fenêtre hors écran de l'app) : même image
+// que la sortie, son toujours actif et envoyé à l'app, sans se déclarer comme écran.
+const captureMode = params.get('capture') === '1' && !!window.presenthor?.recAudio;
+if (captureMode) startAudioCapture();
 const app = document.getElementById('app');
 const statusEl = document.getElementById('status');
 const unlockEl = document.getElementById('audio-unlock');
@@ -18,7 +22,7 @@ let view = null; // { source, render(state) }
 
 const client = new Client({
   role: 'output',
-  output: previewMode ? null : outputId,
+  output: previewMode || captureMode ? null : outputId,
   onState: (state) => render(state),
   onStatus: (s) => {
     // On garde la dernière image à l'écran en cas de coupure réseau.
@@ -26,7 +30,38 @@ const client = new Client({
     statusEl.textContent = 'Connexion perdue — reconnexion…';
   },
 });
-if (!previewMode) { bindClicker(client); startPerfReport(client); }
+if (!previewMode && !captureMode) { bindClicker(client); startPerfReport(client); }
+
+function startAudioCapture() {
+  const ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'playback' });
+  const bus = ctx.createGain();
+  window.__ptCapture = { ctx, bus };
+  // Petit processeur : regroupe le son stéréo par blocs de 20 ms (entrelacé, float 32 bits).
+  const code = `class Tap extends AudioWorkletProcessor {
+    constructor() { super(); this.buf = new Float32Array(960 * 2); this.n = 0; }
+    process(inputs) {
+      const ch = inputs[0] || [];
+      const l = ch[0], r = ch[1] || ch[0];
+      for (let i = 0; i < 128; i++) {
+        this.buf[this.n++] = l ? l[i] : 0;
+        this.buf[this.n++] = r ? r[i] : 0;
+        if (this.n === this.buf.length) { this.port.postMessage(this.buf.buffer, [this.buf.buffer]); this.buf = new Float32Array(960 * 2); this.n = 0; }
+      }
+      return true;
+    }
+  }
+  registerProcessor('pt-tap', Tap);`;
+  const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+  ctx.audioWorklet.addModule(url).then(() => {
+    const tap = new AudioWorkletNode(ctx, 'pt-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2] });
+    tap.port.onmessage = (e) => window.presenthor.recAudio(e.data);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    bus.connect(tap).connect(mute).connect(ctx.destination);
+  });
+  const resume = () => { if (ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  resume(); setInterval(resume, 1000);
+}
 
 // Vumètres : la sortie qui diffuse le son mesure chaque calque (10 fois par seconde)
 // et envoie les niveaux à la régie.
@@ -62,8 +97,8 @@ function render(state) {
   document.title = out.name + ' — PresenThor';
   const mapped = !!(out.mapping && out.zones?.length);
   const source = mapped ? 'mapping' : out.source;
-  syncMeters(!!out.audio && !previewMode && st.meters !== false);
-  if (!view || view.source !== source || view.audio !== !!out.audio) {
+  syncMeters(!!out.audio && !previewMode && !captureMode && st.meters !== false);
+  if (!view || view.source !== source || view.audio !== (captureMode || (!!out.audio && !previewMode))) {
     app.innerHTML = '';
     view = mapped ? mappingView(baseOpts(out)) : createView(source, out);
   }
@@ -74,7 +109,7 @@ function render(state) {
 function baseOpts(out) {
   // Carte son : celle de la sortie, sinon celle par défaut des préférences.
   const sink = () => { const st = client.state; const o = st?.outputs.find((x) => x.id === outputId); return o?.audioDevice?.label || o?.audioDevice?.id ? o.audioDevice : st?.settings.audioDevice; };
-  return { client, audio: !!out.audio && !previewMode, monitor: previewMode, onAutoplayBlocked, sink };
+  return { client, audio: captureMode || (!!out.audio && !previewMode), monitor: previewMode, onAutoplayBlocked, sink };
 }
 
 // Contenu d'une source "écran" : composition (programme), composition sans habillage,
@@ -83,7 +118,7 @@ function makeSourceStage(el, source, opts) {
   if (source === 'program' || source === 'clean' || source === 'aux' || source.startsWith('layer:')) {
     const view = new CompositionView(el, {
       ...opts,
-      reportEnded: !previewMode && source === 'program',
+      reportEnded: !previewMode && !captureMode && source === 'program',
       overlays: source === 'program',
       only: source.startsWith('layer:') ? source.slice(6) : null,
       outputId,
@@ -96,7 +131,7 @@ function makeSourceStage(el, source, opts) {
     const cueId = source.slice(4);
     return (s) => stage.update(s, describe(s, { cueId, slide: 1 }));
   }
-  const stage = new Stage(el, { ...opts, reportEnded: !previewMode && (source === 'program' || source === 'clean') });
+  const stage = new Stage(el, { ...opts, reportEnded: !previewMode && !captureMode && (source === 'program' || source === 'clean') });
   return (s) => {
     const pos = source === 'preview' ? s.live.preview : s.live.program;
     const flags = source === 'preview' ? {} : { blackout: s.live.blackout, logo: s.live.logo };
@@ -202,7 +237,7 @@ function mappingView(opts) {
 
 let reported = '';
 function reportResolution() {
-  if (previewMode || !outputId) return;
+  if (previewMode || captureMode || !outputId) return;
   const key = window.innerWidth + 'x' + window.innerHeight;
   if (key === reported || !client.connected) return;
   reported = key;
@@ -223,7 +258,7 @@ function createView(source, out) {
   test.className = 'zone-test full';
   app.append(test);
   return {
-    source, audio: !!out.audio,
+    source, audio: captureMode || (!!out.audio && !previewMode),
     render: (s, o) => {
       update(s);
       const html = o?.testPattern ? testPatternSvg(o.name) : '';

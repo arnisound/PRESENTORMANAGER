@@ -1,11 +1,12 @@
 // Application Mac / PC : embarque le serveur, ouvre la régie, et pilote les
 // sorties plein écran sur chaque écran physique (projecteur, retour, régie…).
-const { app, BrowserWindow, screen, ipcMain, session, powerSaveBlocker, Menu, shell, globalShortcut, desktopCapturer } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, session, powerSaveBlocker, Menu, shell, globalShortcut, desktopCapturer, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { NdiOutputs } = require('./ndi-out.cjs');
 const { NativeDeck } = require('./ppt.cjs');
+const { Recorder } = require('./recorder.cjs');
 
 app.setName('PresenThor');
 const ICON = path.join(__dirname, '..', 'public', 'brand', 'logo-512.png');
@@ -24,6 +25,7 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 let server;
 let ndiOut;
+let recorder;
 let control;
 const outputs = new Map(); // outputId -> BrowserWindow
 const prefsFile = () => path.join(app.getPath('userData'), 'desktop.json');
@@ -243,6 +245,17 @@ app.whenReady().then(async () => {
   // PowerPoint natif (animations conservées) si PowerPoint est installé.
   server.store.native = await NativeDeck.create({ server, mediaDir: path.join(dataDir, 'media') });
 
+  // Enregistrement et streaming du programme.
+  const { ffmpeg } = await import(pathToFileURL(path.join(__dirname, '..', 'server', 'video.js')).href);
+  recorder = new Recorder({ server, ffmpegPath: ffmpeg() });
+  server.store.recorder = recorder;
+  ipcMain.handle('rec:folder', () => recorder.folder());
+  ipcMain.handle('rec:open-folder', () => { const d = recorder.folder(); fs.mkdirSync(d, { recursive: true }); return shell.openPath(d); });
+  ipcMain.handle('rec:choose-folder', async (e) => {
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Dossier des enregistrements', defaultPath: recorder.folder(), properties: ['openDirectory', 'createDirectory'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+
   // Sorties publiées en NDI : suivies à chaque changement d'état (et à l'ouverture des fenêtres).
   ndiOut = new NdiOutputs({ server, getScreenWindow: (id) => outputs.get(id) });
   let ndiSyncT = null;
@@ -278,4 +291,4 @@ app.whenReady().then(async () => {
 
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { ndiOut?.stopAll(); server?.store.save(); });
+app.on('before-quit', () => { ndiOut?.stopAll(); recorder?.stopAll(); server?.store.save(); });

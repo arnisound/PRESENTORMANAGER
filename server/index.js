@@ -322,7 +322,7 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     for (const c of clients) {
       if (c.role === 'audience' || c.ws.readyState !== 1) continue;
       if (c.role === 'guest') {
-        guestMsg ||= JSON.stringify({ t: 'state', state: { ...st, settings: { ...st.settings, apiToken: undefined, guestToken: undefined }, polls: [], questions: [] } });
+        guestMsg ||= JSON.stringify({ t: 'state', state: { ...st, settings: { ...st.settings, apiToken: undefined, guestToken: undefined, streamKey: undefined }, polls: [], questions: [] } });
         c.ws.send(guestMsg);
       } else c.ws.send(msg);
     }

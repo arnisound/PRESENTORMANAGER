@@ -433,3 +433,14 @@ body.locked [data-act="add-layer"], body.locked [data-act="add-col"] { opacity: 
 .vu.clip > b { background: #ef4444; opacity: 1; }
 .vu-master { width: 54px; height: 8px; margin: 0 0 0 4px; }
 @media (max-width: 1500px) { .vu-master { width: 36px; } }
+
+/* Enregistrement / streaming */
+.rec-btn small { font-variant-numeric: tabular-nums; font-weight: 600; }
+.rec-btn small:not(:empty) { margin-left: 5px; }
+.rec-btn.on { background: #991b1b; border-color: #ef4444; color: #fff; }
+.rec-btn i { font-style: normal; }
+.rec-btn.on i { animation: perfBlink 1s steps(2) infinite; }
+#stream-btn.on { background: #6d28d9; border-color: #a78bfa; }
+.rec-btn.warn { box-shadow: 0 0 0 2px #f59e0b inset; }
+.prefs-main h4 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.rec-btn.on .lbl { display: none; }

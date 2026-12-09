@@ -76,6 +76,9 @@ function defaultState() {
       backupEveryMin: 5,
       backupKeep: 60,
       pptTransitions: true,
+      // Enregistrement / streaming du programme (app Mac/PC)
+      recOutput: 'out_public', recWidth: 1920, recHeight: 1080, recFps: 30, recBitrate: 8000, recFolder: '',
+      streamUrl: '', streamKey: '', streamBitrate: 6000,
       // Bandeau (lower-third)
       lowerThirdPosition: 'left',
       lowerThirdStyle: 'dark',
@@ -125,6 +128,8 @@ function defaultState() {
       cueAt: 0, // horloge serveur : passage à l'antenne de l'élément (synchro vidéos des scènes)
       slideAt: 0, // horloge serveur : dernier changement de diapo (vidéos intégrées aux diapos)
       comp: defaultLiveComp(), // clips actifs de la composition
+      rec: null, // enregistrement en cours { on, file, startedAt, kbps, error }
+      stream: null, // diffusion en direct { on, startedAt, kbps, error }
     },
     comp: defaultComp(), // grille calques × colonnes
     runlist: [], // conducteur façon QLab : étapes déclenchées par GO
@@ -163,7 +168,7 @@ export class Store {
         ...def,
         ...saved,
         settings: { ...def.settings, ...saved.settings },
-        live: { ...def.live, ...saved.live, blackout: false, comp: { ...defaultLiveComp(), ...saved.live?.comp } },
+        live: { ...def.live, ...saved.live, blackout: false, rec: null, stream: null, comp: { ...defaultLiveComp(), ...saved.live?.comp } },
         guests: [],
         timer: { ...def.timer, ...saved.timer },
       };
@@ -299,6 +304,13 @@ export class Store {
     }
     if (a?.type === 'recovery.dismiss') { this.state.recovery = null; this.emit(); return { ok: true }; }
     if (a?.type?.startsWith('run.') && role !== 'audience') return this.runDispatch(a);
+    if (/^(rec|stream)\.(start|stop)$/.test(a?.type || '')) {
+      if (role !== 'control') return { error: 'forbidden' };
+      const [kind, op] = a.type.split('.');
+      if (!this.recorder) return { error: 'Enregistrement et streaming : disponibles dans l’app Mac/PC' };
+      if (kind === 'stream' && op === 'start' && !String(this.state.settings.streamUrl || '').trim()) return { error: 'Renseignez l’adresse du serveur (Préférences → Enregistrement et streaming)' };
+      try { return this.recorder[op](kind) || { ok: true }; } catch (e) { return { error: e.message }; }
+    }
     return this.history.run(a, role, () => this._dispatch(a, role));
   }
 

@@ -136,6 +136,11 @@ contextBridge.exposeInMainWorld('presenthor', {
   captureSources: (withThumbs = false) => ipcRenderer.invoke('capture:sources', withThumbs),
   outputMediaSource: (id) => ipcRenderer.invoke('output:media-source', id),
   outputsState: () => ipcRenderer.invoke('outputs:state'),
+  // Enregistrement / streaming
+  recAudio: (buf) => ipcRenderer.send('rec:audio', buf),
+  recFolder: () => ipcRenderer.invoke('rec:folder'),
+  chooseRecFolder: () => ipcRenderer.invoke('rec:choose-folder'),
+  openRecFolder: () => ipcRenderer.invoke('rec:open-folder'),
   // Depuis une fenêtre de sortie
   exitOutputFullscreen: () => ipcRenderer.invoke('output:fullscreen', 'off'),
   toggleOutputFullscreen: () => ipcRenderer.invoke('output:fullscreen', 'toggle'),
