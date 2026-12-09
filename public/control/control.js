@@ -705,12 +705,13 @@ function tabOutputs() {
       <div class="row wrap">${check('Son', 'data-out-field="audio" data-type="bool"', o.audio)} ${check('Mire', 'data-out-field="testPattern" data-type="bool"', o.testPattern)}
         <button class="btn sm" data-act="out-mapping" data-id="${o.id}">Mapping…</button>
         ${o.zones?.length ? `<span class="tag">${o.zones.length} zone(s)${o.mapping ? '' : ' off'}</span>` : ''}
-        ${desktop?.ndi ? check('NDI', 'data-out-field="ndi" data-type="bool"', o.ndi) : ''}</div>
+        ${desktop?.ndi ? check('NDI', 'data-out-field="ndi" data-type="bool"', o.ndi) : ''}
+        ${desktop?.share ? `<span title="Partage l'image avec les logiciels vidéo de cet ordinateur (Resolume, OBS, MadMapper, TouchDesigner, Millumin…)">${check(desktop.share, 'data-out-field="share" data-type="bool"', o.share)}</span>` : ''}</div>
       ${desktop ? `<div class="row"><select data-out-display="${o.id}">${sel_(displays.map((d) => [d.id, d.label]), o.displayId ?? displays.find((d) => !d.primary)?.id ?? displays[0]?.id)}</select>
           ${os?.open ? `<button class="btn sm ${os.fullscreen ? '' : 'primary'}" data-act="out-fs" data-id="${o.id}" data-on="${os.fullscreen ? 0 : 1}">${os.fullscreen ? 'Fenêtre' : 'Plein écran'}</button><button class="btn sm" data-act="out-close" data-id="${o.id}">Fermer</button>`
             : `<button class="btn sm primary" data-act="out-open" data-id="${o.id}">Plein écran</button><button class="btn sm" data-act="out-open-win" data-id="${o.id}">Fenêtre</button>`}</div>`
         : `<div class="row"><button class="btn sm primary" data-act="out-window" data-id="${o.id}">Ouvrir</button><button class="btn sm" data-act="copy" data-text="${esc(url)}">Copier le lien</button></div>`}
-      ${o.ndi && S.ndiOut?.[o.id] ? `<span class="hint">NDI : ${esc(S.ndiOut[o.id])}</span>` : ''}
+      ${(o.ndi || o.share) && S.ndiOut?.[o.id] ? `<span class="hint">${esc(S.ndiOut[o.id])}</span>` : ''}
     </div>`;
   }
   h += `<div class="row"><button class="btn" data-act="out-add">＋ Ajouter une sortie</button>${desktop ? '<button class="btn" data-act="displays-identify">Identifier les écrans</button>' : ''}</div>`;

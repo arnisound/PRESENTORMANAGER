@@ -91,6 +91,7 @@
     ]
   },
   "optionalDependencies": {
+    "@napolab/texture-bridge": "^0.18.1",
     "@stagetimerio/grandiose": "^0.2.1",
     "ffmpeg-static": "^5.3.0",
     "koffi": "^3.3.8"

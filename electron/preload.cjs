@@ -123,8 +123,16 @@ const ndi = grandiose ? {
   stats: () => [...receivers.values()].map((r) => ({ source: r.source.name, frames: r.frames, error: r.error })),
 } : null;
 
+// Spout (Windows) / Syphon (Mac) : module présent pour cette plateforme ?
+let share = null;
+if (process.platform === 'win32' || process.platform === 'darwin') {
+  const bin = `@napolab/texture-bridge-${process.platform}-${process.arch}${process.platform === 'win32' ? '-msvc' : ''}`;
+  try { require.resolve('@napolab/texture-bridge'); require.resolve(bin); share = process.platform === 'darwin' ? 'Syphon' : 'Spout'; } catch {}
+}
+
 contextBridge.exposeInMainWorld('presenthor', {
   isDesktop: true,
+  share,
   platform: process.platform,
   ndi,
   listDisplays: () => ipcRenderer.invoke('displays:list'),
