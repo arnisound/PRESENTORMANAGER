@@ -332,7 +332,7 @@ export class Stage {
     const st = this.state?.settings || {};
     // Modèle de bandeau, logo de l'entreprise en option, animation d'entrée et de sortie.
     const logoM = st.lowerThirdLogo && this.state?.media?.find((m) => m.id === st.companyLogoMediaId);
-    const html = o ? `<div class="lower-third lt-${esc(st.lowerThirdPosition || 'left')} lt-${esc(st.lowerThirdStyle || 'dark')}${logoM ? ' lt-has-logo' : ''}">${logoM ? `<img class="lt-logo" src="/media/${esc(logoM.file)}" alt="">` : ''}<div class="lt-body"><div class="lt-text">${esc(o.text)}</div>${o.sub ? `<div class="lt-sub">${esc(o.sub)}</div>` : ''}</div></div>` : '';
+    const html = o ? `<div class="lower-third lt-${esc(st.lowerThirdPosition || 'left')} lt-${esc(st.lowerThirdStyle || 'dark')}${logoM ? ' lt-has-logo' : ''}">${logoM ? `<img class="lt-logo" src="/media/${esc(logoM.file)}" alt="">` : ''}<div class="lt-body" translate="no"><div class="lt-text">${esc(o.text)}</div>${o.sub ? `<div class="lt-sub">${esc(o.sub)}</div>` : ''}</div></div>` : '';
     if (this.overlayEl.dataset.html === html) return;
     const prev = this.overlayEl.querySelector('.lower-third:not(.lt-out)');
     this.overlayEl.dataset.html = html;
@@ -960,10 +960,10 @@ class Layer {
     const bgStyle = bg ? ` style="background-image:url('/media/${esc(bg.file)}')"` : '';
     const tr = cue.transparent ? ' transparent' : '';
     if (d.type === 'title') {
-      html = `<div class="card title-card${tr}"${bgStyle}${cue.textColor ? ` data-color="${esc(cue.textColor)}"` : ''}><h1>${esc(cue.title || cue.name)}</h1>${cue.subtitle ? `<p>${esc(cue.subtitle)}</p>` : ''}</div>`;
+      html = `<div class="card title-card${tr}"${bgStyle}${cue.textColor ? ` data-color="${esc(cue.textColor)}"` : ''}><h1 translate="no">${esc(cue.title || cue.name)}</h1>${cue.subtitle ? `<p translate="no">${esc(cue.subtitle)}</p>` : ''}</div>`;
     } else if (d.type === 'qr') {
       // QR code : lien libre, ou page de vote du public si vide.
-      html = `<div class="card qr-card${tr}"${bgStyle}><div class="qr-box"><img data-qr-text="${esc(cue.text || '')}" alt=""></div>${cue.caption ? `<p class="qr-caption">${esc(cue.caption)}</p>` : ''}</div>`;
+      html = `<div class="card qr-card${tr}"${bgStyle}><div class="qr-box"><img data-qr-text="${esc(cue.text || '')}" alt=""></div>${cue.caption ? `<p class="qr-caption" translate="no">${esc(cue.caption)}</p>` : ''}</div>`;
     } else if (d.type === 'poll') {
       const poll = state?.polls.find((p) => p.id === cue.pollId);
       html = poll ? pollCard(poll, state, this) : '<div class="placeholder">Sondage non défini</div>';

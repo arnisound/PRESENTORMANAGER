@@ -1,6 +1,8 @@
 // Connexion temps réel au serveur : reconnexion automatique, horloge synchronisée,
 // actions avec accusé de réception. Partagé par toutes les pages.
 
+import { setLang } from '/shared/i18n.js';
+
 const PIN_KEY = 'presenthor.pin';
 
 export function getPin() {
@@ -87,12 +89,14 @@ export class Client {
     } else if (m.t === 'state') {
       this.state = m.state;
       this.onState?.(m.state);
+      setLang(m.state?.settings?.language);
     } else if (m.t === 'levels') {
       this.onLevels?.(m);
     } else if (m.t === 'perf') {
       this.onPerf?.(m.perf);
     } else if (m.t === 'public') {
       this.onPublic?.(m.state);
+      setLang(m.state?.language);
     } else if (m.t === 'ack') {
       this.pending.get(m.id)?.(m.result);
       this.pending.delete(m.id);

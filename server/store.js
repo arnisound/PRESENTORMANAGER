@@ -81,6 +81,7 @@ function defaultState() {
       recOutput: 'out_public', recWidth: 1920, recHeight: 1080, recFps: 30, recBitrate: 8000, recFolder: '',
       streamUrl: '', streamKey: '', streamBitrate: 6000,
       autoUpdate: true, // rechercher les nouvelles versions de l'app
+      language: 'fr', // langue de l'interface : 'fr' ou 'en'
       // Bandeau (lower-third)
       lowerThirdPosition: 'left',
       lowerThirdStyle: 'dark',
@@ -777,6 +778,7 @@ export class Store {
     return {
       show: s.show,
       accent: s.settings.accent,
+      language: s.settings.language || 'fr',
       brand: brandOf(s, 'brandOnVote'),
       qaOpen: s.qa.open,
       poll: poll ? { id: poll.id, question: poll.question, kind: poll.kind, options: poll.options,

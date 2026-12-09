@@ -171,7 +171,8 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
       if (desk) window.presenthor.recFolder().then((f) => { const c = main.querySelector('[data-rec-folder]'); if (c) c.textContent = f; });
     } else if (section === 'system') {
       const conv = (info.converters || []).map((c) => ({ libreoffice: 'LibreOffice', powerpoint: 'PowerPoint', keynote: 'Keynote' }[c]));
-      h = row('Conversion PowerPoint / Keynote', `<span>${conv.length ? conv.join(', ') : 'aucun logiciel — installez LibreOffice (gratuit)'}</span>`)
+      h = row('Langue de l\'interface', `<select data-pref="language">${opt([['fr', 'Français'], ['en', 'English']], s.language || 'fr')}</select>`, 'Régie, sorties, télécommande et page de vote du public.')
+        + row('Conversion PowerPoint / Keynote', `<span>${conv.length ? conv.join(', ') : 'aucun logiciel — installez LibreOffice (gratuit)'}</span>`)
         + row('Adresses réseau', (info.lan || []).map((u) => `<div class="link">${esc(u)}</div>`).join('') || '—')
         + row('Version', `<div class="row wrap"><span>PresenThor ${esc(S().appUpdate?.current || info.version || '')}</span><button class="btn sm" data-upd-check>Rechercher une mise à jour</button>${S().appUpdate?.state === 'none' ? '<span class="hint">à jour</span>' : S().appUpdate?.version ? `<span class="hint">version ${esc(S().appUpdate.version)} disponible</span>` : ''}</div>`)
         + row('Rechercher les mises à jour automatiquement', chk('autoUpdate'), 'Au lancement puis toutes les 6 heures. Sous Windows, la nouvelle version se télécharge en arrière-plan et s\'installe à la fermeture de l\'app (jamais pendant un spectacle). Sur Mac, un bouton ⬆ dans le bandeau mène au téléchargement.')

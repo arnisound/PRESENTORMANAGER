@@ -273,7 +273,7 @@ function presenterView(opts) {
     <div class="p-head"><div data-brand></div><div class="p-clock" data-clock></div><div class="p-timer" data-timer></div><div class="p-count" data-count></div></div>
     <div class="p-current"><div class="p-label">À l'écran <b data-cur></b></div><div class="p-comp" data-stage-cur></div></div>
     <div class="p-next"><div class="p-label">Diapo suivante <b data-next></b></div><div data-stage-next></div></div>
-    <div class="p-notes" data-notes></div>
+    <div class="p-notes" data-notes translate="no"></div>
     <div data-msg></div><div data-black></div></div>`;
   const $ = (s) => app.querySelector(s);
   // Vignettes "monitor" : pas d'iframe (évite de rejoindre une visio deux fois), pas de son.
@@ -304,7 +304,7 @@ function presenterView(opts) {
       $('[data-count]').textContent = d ? d.label : '';
       $('[data-notes]').textContent = d?.notes || '';
       const msgFresh = s.message && client.now() - s.message.at < 10 * 60 * 1000;
-      $('[data-msg]').innerHTML = msgFresh ? `<div class="p-msg">${esc(s.message.text)}</div>` : '';
+      $('[data-msg]').innerHTML = msgFresh ? `<div class="p-msg" translate="no">${esc(s.message.text)}</div>` : '';
       $('[data-black]').innerHTML = s.live.blackout ? '<div class="p-black">ÉCRAN NOIR</div>' : '';
       tick();
     },

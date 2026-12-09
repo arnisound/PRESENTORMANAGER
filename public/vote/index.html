@@ -79,7 +79,7 @@ function render(s) {
   if (p.kind === 'choice' || p.kind === 'multi') {
     h += p.options.map((o, i) => {
       const on = p.kind === 'multi' ? draft?.includes(i) : draft === i;
-      return `<button class="opt${on ? ' sel' : ''}" data-i="${i}"><input type="${p.kind === 'multi' ? 'checkbox' : 'radio'}" tabindex="-1" ${on ? 'checked' : ''}>${esc(o)}</button>`;
+      return `<button class="opt${on ? ' sel' : ''}" data-i="${i}"><input type="${p.kind === 'multi' ? 'checkbox' : 'radio'}" tabindex="-1" ${on ? 'checked' : ''}><span translate="no">${esc(o)}</span></button>`;
     }).join('');
   } else if (p.kind === 'rating') {
     h += `<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-star="${n}" class="${draft >= n ? 'on' : ''}">★</button>`).join('')}</div>`;

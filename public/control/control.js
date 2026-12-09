@@ -321,7 +321,7 @@ function renderGrid() {
       const isSel = sel && sel.layerId === l.id && sel.col === i;
       h += `<div class="cell${cue ? '' : ' empty'}${isLive ? ' live' : ''}${isSel ? ' sel' : ''}" data-layer="${l.id}" data-col="${i}"${cue ? ' draggable="true"' : ''}>
         <div class="thumb">${cue ? thumbHtml(cue) + `<span class="badge">${TYPE_LABEL[cue.type] || ''}</span>` : ''}</div>
-        <div class="cname">${cue ? esc(cue.name) : '&nbsp;'}</div></div>`;
+        <div class="cname" translate="no">${cue ? esc(cue.name) : '&nbsp;'}</div></div>`;
     });
     h += '<div></div>';
   }
@@ -667,7 +667,7 @@ function tabMedia() {
       const optHd = kind === 'video' && !m.optimize?.progress && m.heavy && (m.height || 0) > 1100;
       const fake = { id: 'media:' + m.id, type: kind, mediaId: m.id, name: m.name };
       return `<div class="item" draggable="true" data-media="${m.id}" title="${esc(m.name)}${m.status === 'error' ? ' — ' + esc(m.error) : ''}"><div class="thumb">${m.status === 'ready' ? thumbHtml(fake) : `<span class="ico">${ICONS[kind] || '📄'}</span>`}</div>
-        <div class="cname">${esc(m.name)}</div><div class="meta ${cls}">${esc(meta)}</div>
+        <div class="cname" translate="no">${esc(m.name)}</div><div class="meta ${cls}">${esc(meta)}</div>
         ${optFull || optHd ? `<div class="row wrap opt">${optFull ? `<button class="btn sm primary" data-act="media-optimize" data-id="${m.id}" title="Format ${esc((m.codec || '').toUpperCase())} : réencodage en H.264, lisible partout, même résolution">⚡ Optimiser</button>` : ''}
           ${optHd ? `<button class="btn sm" data-act="media-optimize" data-id="${m.id}" data-h="1080" title="Version 1080p : beaucoup plus légère à lire (idéal si la machine peine en 4K)">⚡ 1080p</button>` : ''}</div>` : ''}
         <button class="btn sm del" data-act="media-remove" data-id="${m.id}" title="Supprimer">✕</button></div>`;
