@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep } from './comp.js';
 import { History, Backups } from './safety.js';
+import { License } from './license.js';
 import { toAction } from '../public/shared/commands.js';
 
 export const uid = (p = '') => p + crypto.randomBytes(5).toString('hex');
@@ -182,7 +183,14 @@ export class Store {
     const lc = this.state.live.comp;
     const wasLive = this.state.live.program || Object.keys(lc?.active || {}).length;
     this.state.recovery = this.recoveredFrom || wasLive ? { at: Date.now(), from: this.recoveredFrom || null, live: !!wasLive } : null;
+    this.license = new License(dataDir);
+    this.state.license = this.license.status();
     this.history.publish();
+  }
+
+  refreshLicense() {
+    const st = this.license.status();
+    if (JSON.stringify(st) !== JSON.stringify(this.state.license)) { this.state.license = st; this.emit(); }
   }
 
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -197,7 +205,7 @@ export class Store {
       settings: { ...def.settings, ...data.settings, ...keep },
       live: { ...def.live, comp: defaultLiveComp() },
       timer: { ...def.timer, ...data.timer, running: false },
-      guests: this.state.guests || [], ndi: this.state.ndi, nativeInfo: this.state.nativeInfo,
+      guests: this.state.guests || [], ndi: this.state.ndi, nativeInfo: this.state.nativeInfo, license: this.state.license, appUpdate: this.state.appUpdate,
     };
     this.state.comp = normalizeComp(this.state.comp, this.state.cues);
     this.history = new History(this);
@@ -214,7 +222,7 @@ export class Store {
 
   save() {
     const tmp = this.file + '.tmp';
-    const { history, recovery, appUpdate, ...rest } = this.state;
+    const { history, recovery, appUpdate, license, ...rest } = this.state;
     fs.writeFileSync(tmp, JSON.stringify(rest, null, 1));
     fs.renameSync(tmp, this.file);
     // Sauvegarde horodatée régulière (Préférences → Système et sauvegarde).
@@ -305,6 +313,12 @@ export class Store {
     }
     if (a?.type === 'recovery.dismiss') { this.state.recovery = null; this.emit(); return { ok: true }; }
     if (a?.type?.startsWith('run.') && role !== 'audience') return this.runDispatch(a);
+    if (a?.type === 'license.activate' || a?.type === 'license.remove') {
+      if (role !== 'control') return { error: 'forbidden' };
+      const r = a.type === 'license.activate' ? this.license.activate(a.key) : this.license.remove();
+      this.refreshLicense();
+      return r;
+    }
     if (a?.type === 'app.update.check' || a?.type === 'app.update.install') {
       if (role !== 'control') return { error: 'forbidden' };
       if (!this.updater) return { error: 'Mises à jour : disponibles dans l’app Mac/PC installée' };

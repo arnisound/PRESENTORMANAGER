@@ -5,12 +5,12 @@ import { audioOutputs } from '/shared/renderer.js';
 import { extSectionHtml, bindExt } from './prefs-ext.js';
 
 const SECTIONS = [
-  ['brand', 'Entreprise (logo)'], ['video', 'Vidéo et performances'], ['audio', 'Audio'], ['play', 'Lecture'], ['regie', 'Régie et télécommande'], ['outputs', 'Sorties et rendu'], ['lt', 'Bandeau et habillage'],
+  ['license', 'Licence'], ['brand', 'Entreprise (logo)'], ['video', 'Vidéo et performances'], ['audio', 'Audio'], ['play', 'Lecture'], ['regie', 'Régie et télécommande'], ['outputs', 'Sorties et rendu'], ['lt', 'Bandeau et habillage'],
   ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['ext', 'OSC, MIDI et timecode'], ['rec', 'Enregistrement et streaming'], ['system', 'Système et sauvegarde'],
 ];
 
 export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
-  let section = 'brand';
+  let section = getState().license?.status === 'trial' || getState().license?.status === 'expired' ? 'license' : 'brand';
   let sinks = [];
   const loadSinks = async (ask = false) => {
     // Les noms des cartes son ne sont visibles qu'après une autorisation micro (navigateur).
@@ -44,7 +44,16 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     const s = st();
     const base = location.origin;
     let h = '';
-    if (section === 'brand') {
+    if (section === 'license') {
+      const L = S().license || { status: 'off' };
+      const d = (t) => new Date(t).toLocaleDateString();
+      const head = { off: 'Toutes les fonctions sont disponibles.', licensed: `Licence ${esc(L.edition || 'pro')} — ${esc(L.name || '')}`, trial: `Version d'essai : ${L.daysLeft} jour${L.daysLeft > 1 ? 's' : ''} restant${L.daysLeft > 1 ? 's' : ''}`, expired: `Version d'essai — ${esc(L.reason || 'terminée')}` }[L.status];
+      h = `<div class="lic lic-${L.status}"><b>${head}</b>${L.status === 'licensed' ? `<span class="hint">${L.expiresAt ? 'Valable jusqu\'au ' + d(L.expiresAt) : 'Licence permanente'}</span>` : L.status === 'expired' ? '<span class="hint">Tout fonctionne, mais un petit filigrane « version d\'essai » apparaît sur les sorties.</span>' : L.status === 'trial' ? '<span class="hint">Toutes les fonctions, sans filigrane, jusqu\'au ' + d(L.trialEnd) + '.</span>' : ''}</div>`;
+      if (L.status !== 'off') {
+        h += row('Clé de licence', `<div class="col"><textarea data-lic-key rows="3" placeholder="PT1-…" spellcheck="false"></textarea><div class="row"><button class="btn sm primary" data-lic-activate>Activer</button>${L.status === 'licensed' ? '<button class="btn sm" data-lic-remove>Retirer la licence de cet ordinateur</button>' : ''}</div></div>`, 'Collez la clé reçue par e-mail. Aucune connexion Internet n\'est nécessaire.')
+          + row('Acheter une licence', '<a class="btn sm" href="https://arnisoundtools.com" target="_blank" rel="noopener">arnisoundtools.com</a>');
+      }
+    } else if (section === 'brand') {
       const imgs = S().media.filter((m) => m.kind === 'image' && m.status !== 'error');
       const logo = S().media.find((m) => m.id === s.companyLogoMediaId);
       h = `<div class="brand-preview">${logo ? `<img src="/media/${esc(logo.file)}" alt="">` : '<span class="hint">Aucun logo</span>'}<b>${esc(s.companyName || '')}</b></div>`
@@ -195,6 +204,8 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     const sec = t.closest('[data-sec]');
     if (sec) { section = sec.dataset.sec; return render(); }
     if (t.closest('[data-sinks-ask]')) return loadSinks(true);
+    if (t.closest('[data-lic-activate]')) { const r = await send({ type: 'license.activate', key: root.querySelector('[data-lic-key]').value }); toast(r?.error || 'Licence activée, merci !', 4000); return render(); }
+    if (t.closest('[data-lic-remove]')) { if (!confirm('Retirer la licence de cet ordinateur ? (pour l\'installer sur un autre)')) return; await send({ type: 'license.remove' }); return render(); }
     if (t.closest('[data-upd-check]')) { const r = await send({ type: 'app.update.check' }); if (r?.error) toast(r.error, 5000); setTimeout(render, 1500); return; }
     if (t.closest('[data-rec-open]')) return window.presenthor?.openRecFolder();
     if (t.closest('[data-rec-choose]')) { const f = await window.presenthor?.chooseRecFolder(); if (f) { await save('recFolder', f); render(); } return; }

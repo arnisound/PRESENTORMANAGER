@@ -445,3 +445,8 @@ body.locked [data-act="add-layer"], body.locked [data-act="add-col"] { opacity: 
 .prefs-main h4 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .rec-btn.on .lbl { display: none; }
 .upd-btn { background: #0c4a6e; border-color: #38bdf8; color: #e0f2fe; font-weight: 600; }
+.lic { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 10px; margin-bottom: 14px; border: 1px solid var(--line); }
+.lic b { font-size: 15px; } .lic-licensed { border-color: #16a34a; } .lic-trial { border-color: #d97706; } .lic-expired { border-color: #dc2626; }
+.prefs textarea[data-lic-key] { width: 100%; min-width: 320px; font-family: ui-monospace, monospace; font-size: 11px; }
+.lic-chip { background: #78350f; border-color: #d97706; color: #fde68a; font-weight: 600; }
+.lic-chip.expired { background: #7f1d1d; border-color: #ef4444; color: #fecaca; }

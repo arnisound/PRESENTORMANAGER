@@ -419,6 +419,9 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     for (const c of clients) if (c.role === 'control' && c.ws.readyState === 1) c.ws.send(msg);
   }, 2000);
 
+  // Licence : fin d'essai / expiration prises en compte sans redémarrer.
+  const licenseTimer = setInterval(() => store.refreshLicense(), 3600000);
+
   // Heartbeat : détecte les écrans déconnectés (câble réseau, veille…)
   setInterval(() => {
     for (const c of clients) {
@@ -438,6 +441,6 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     port: actualPort,
     url: `http://localhost:${actualPort}`,
     store,
-    close: () => new Promise((r) => { clearInterval(perfTimer); osc.stop(); stopNdi(); store.ptz.destroy(); store.save(); wss.close(); server.close(r); }),
+    close: () => new Promise((r) => { clearInterval(perfTimer); clearInterval(licenseTimer); osc.stop(); stopNdi(); store.ptz.destroy(); store.save(); wss.close(); server.close(r); }),
   };
 }

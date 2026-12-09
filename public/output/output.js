@@ -92,6 +92,7 @@ function render(state) {
   document.body.classList.toggle('show-cursor', st.hideCursor === false);
   if (st.keepAwake !== false) keepAwake();
   if (!outputId) return renderPicker(state);
+  trialMark(state.license?.status === 'expired' && !previewMode);
   const out = state.outputs.find((o) => o.id === outputId);
   if (!out) { app.innerHTML = '<div class="picker"><h1>Sortie supprimée</h1><p><a href="/output/">Choisir une autre sortie</a></p></div>'; view = null; return; }
   document.title = out.name + ' — PresenThor';
@@ -384,3 +385,14 @@ window.addEventListener('keydown', (e) => {
 let wake = null;
 function keepAwake() { if (!wake && document.visibilityState === 'visible') wake = navigator.wakeLock?.request('screen').then((l) => { l.addEventListener('release', () => { wake = null; }); return l; }).catch(() => { wake = null; }); }
 document.addEventListener('visibilitychange', () => client.state?.settings?.keepAwake !== false && keepAwake());
+
+// Fin de la période d'essai sans licence : petit filigrane discret dans un coin.
+function trialMark(on) {
+  let el = document.getElementById('trial-mark');
+  if (!on) { el?.remove(); return; }
+  if (el) return;
+  el = document.createElement('div');
+  el.id = 'trial-mark';
+  el.textContent = 'PresenThor — version d’essai';
+  document.body.append(el);
+}

@@ -1268,7 +1268,18 @@ $('#update-btn').onclick = async () => {
   const r = await client.send({ type: 'app.update.install' });
   if (r?.error) toast(r.error, 5000);
 };
+function renderLicense() {
+  const L = S.license || {};
+  const b = $('#lic-chip');
+  b.hidden = !['trial', 'expired'].includes(L.status);
+  if (b.hidden) return;
+  b.classList.toggle('expired', L.status === 'expired');
+  b.textContent = L.status === 'trial' ? `Essai : ${L.daysLeft} j` : 'Version d’essai';
+  b.title = L.status === 'trial' ? 'Version d’essai complète : cliquer pour entrer une clé de licence' : `${L.reason || 'Essai terminé'} : un filigrane apparaît sur les sorties. Cliquer pour entrer une clé de licence.`;
+}
+$('#lic-chip').onclick = () => $('#prefs-btn')?.click();
 function renderUpdate() {
+  renderLicense();
   const u = S.appUpdate;
   const b = $('#update-btn');
   const show = u && ['available', 'ready', 'downloading'].includes(u.state);
