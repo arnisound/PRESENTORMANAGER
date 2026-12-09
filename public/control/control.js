@@ -1261,7 +1261,27 @@ for (const kind of ['rec', 'stream']) {
     else if (!on) toast(kind === 'rec' ? 'Enregistrement démarré' : 'Diffusion en direct démarrée');
   };
 }
+// Nouvelle version de l'app : discret, jamais d'installation sans clic.
+$('#update-btn').onclick = async () => {
+  const u = S.appUpdate || {};
+  if (u.state === 'ready' && !confirm(`Installer PresenThor ${u.version} maintenant ? L'app redémarre (quelques secondes) : à éviter pendant un spectacle.\n\nSinon, elle s'installera à la prochaine fermeture.`)) return;
+  const r = await client.send({ type: 'app.update.install' });
+  if (r?.error) toast(r.error, 5000);
+};
+function renderUpdate() {
+  const u = S.appUpdate;
+  const b = $('#update-btn');
+  const show = u && ['available', 'ready', 'downloading'].includes(u.state);
+  b.hidden = !show;
+  if (!show) return;
+  b.textContent = u.state === 'downloading' ? `⬇ ${u.version || ''} ${u.progress ? u.progress + ' %' : ''}` : `⬆ ${u.version}`;
+  b.title = u.state === 'ready' ? `PresenThor ${u.version} est prête : cliquer pour installer (sinon à la prochaine fermeture)`
+    : u.state === 'downloading' ? `Téléchargement de PresenThor ${u.version}…` : `PresenThor ${u.version} est disponible : cliquer pour la télécharger`;
+  b.disabled = u.state === 'downloading';
+}
+
 function renderRec() {
+  renderUpdate();
   for (const kind of ['rec', 'stream']) {
     const v = S?.live?.[kind];
     const b = $(`#${kind}-btn`);

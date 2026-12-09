@@ -164,6 +164,8 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
       const conv = (info.converters || []).map((c) => ({ libreoffice: 'LibreOffice', powerpoint: 'PowerPoint', keynote: 'Keynote' }[c]));
       h = row('Conversion PowerPoint / Keynote', `<span>${conv.length ? conv.join(', ') : 'aucun logiciel — installez LibreOffice (gratuit)'}</span>`)
         + row('Adresses réseau', (info.lan || []).map((u) => `<div class="link">${esc(u)}</div>`).join('') || '—')
+        + row('Version', `<div class="row wrap"><span>PresenThor ${esc(S().appUpdate?.current || info.version || '')}</span><button class="btn sm" data-upd-check>Rechercher une mise à jour</button>${S().appUpdate?.state === 'none' ? '<span class="hint">à jour</span>' : S().appUpdate?.version ? `<span class="hint">version ${esc(S().appUpdate.version)} disponible</span>` : ''}</div>`)
+        + row('Rechercher les mises à jour automatiquement', chk('autoUpdate'), 'Au lancement puis toutes les 6 heures. Sous Windows, la nouvelle version se télécharge en arrière-plan et s\'installe à la fermeture de l\'app (jamais pendant un spectacle). Sur Mac, un bouton ⬆ dans le bandeau mène au téléchargement.')
         + row('Accès à la régie', `<span>${info.pinRequired ? 'Protégé par code PIN' : 'Libre sur le réseau local'}</span>`, 'Variable PRESENTHOR_PIN au lancement pour protéger la régie.')
         + row('Sauvegardes horodatées et paquet de spectacle', '<button class="btn sm primary" data-backups>Ouvrir…</button>', 'Restaurer une version précédente, ou exporter / ouvrir un paquet .presenthor (show + tous les médias) pour changer de machine.')
         + row('Sauvegarde automatique toutes les', num('backupEveryMin', 1, 60, 1, 'minutes'), 'Seulement si le show a changé.')
@@ -193,6 +195,7 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     const sec = t.closest('[data-sec]');
     if (sec) { section = sec.dataset.sec; return render(); }
     if (t.closest('[data-sinks-ask]')) return loadSinks(true);
+    if (t.closest('[data-upd-check]')) { const r = await send({ type: 'app.update.check' }); if (r?.error) toast(r.error, 5000); setTimeout(render, 1500); return; }
     if (t.closest('[data-rec-open]')) return window.presenthor?.openRecFolder();
     if (t.closest('[data-rec-choose]')) { const f = await window.presenthor?.chooseRecFolder(); if (f) { await save('recFolder', f); render(); } return; }
     if (t.dataset.copy) { navigator.clipboard.writeText(t.dataset.copy).then(() => toast('Copié')); return; }

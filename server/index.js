@@ -81,6 +81,7 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     const addr = server.address();
     res.json({
       port: addr.port,
+      version: APP_VERSION,
       lan: lanAddresses().map((ip) => `http://${ip}:${addr.port}`),
       pinRequired: !!pin,
       converter: converters.length > 0,

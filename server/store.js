@@ -79,6 +79,7 @@ function defaultState() {
       // Enregistrement / streaming du programme (app Mac/PC)
       recOutput: 'out_public', recWidth: 1920, recHeight: 1080, recFps: 30, recBitrate: 8000, recFolder: '',
       streamUrl: '', streamKey: '', streamBitrate: 6000,
+      autoUpdate: true, // rechercher les nouvelles versions de l'app
       // Bandeau (lower-third)
       lowerThirdPosition: 'left',
       lowerThirdStyle: 'dark',
@@ -213,7 +214,7 @@ export class Store {
 
   save() {
     const tmp = this.file + '.tmp';
-    const { history, recovery, ...rest } = this.state;
+    const { history, recovery, appUpdate, ...rest } = this.state;
     fs.writeFileSync(tmp, JSON.stringify(rest, null, 1));
     fs.renameSync(tmp, this.file);
     // Sauvegarde horodatée régulière (Préférences → Système et sauvegarde).
@@ -304,6 +305,12 @@ export class Store {
     }
     if (a?.type === 'recovery.dismiss') { this.state.recovery = null; this.emit(); return { ok: true }; }
     if (a?.type?.startsWith('run.') && role !== 'audience') return this.runDispatch(a);
+    if (a?.type === 'app.update.check' || a?.type === 'app.update.install') {
+      if (role !== 'control') return { error: 'forbidden' };
+      if (!this.updater) return { error: 'Mises à jour : disponibles dans l’app Mac/PC installée' };
+      if (a.type === 'app.update.install') return this.updater.install();
+      return this.updater.check().catch((e) => ({ error: e.message }));
+    }
     if (/^(rec|stream)\.(start|stop)$/.test(a?.type || '')) {
       if (role !== 'control') return { error: 'forbidden' };
       const [kind, op] = a.type.split('.');

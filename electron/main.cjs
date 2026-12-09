@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { NdiOutputs } = require('./ndi-out.cjs');
 const { NativeDeck } = require('./ppt.cjs');
 const { Recorder } = require('./recorder.cjs');
+const { Updater } = require('./updater.cjs');
 
 app.setName('PresenThor');
 const ICON = path.join(__dirname, '..', 'public', 'brand', 'logo-512.png');
@@ -26,6 +27,7 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 let server;
 let ndiOut;
 let recorder;
+let updater;
 let control;
 const outputs = new Map(); // outputId -> BrowserWindow
 const prefsFile = () => path.join(app.getPath('userData'), 'desktop.json');
@@ -166,6 +168,7 @@ function buildMenu() {
     { role: 'windowMenu', label: 'Fenêtre' },
     { label: 'Aide', submenu: [
       { label: 'À propos de PresenThor', click: () => app.showAboutPanel() },
+      { label: 'Rechercher des mises à jour…', click: () => updater?.check().then(() => { const u = server.store.state.appUpdate; dialog.showMessageBox({ message: u?.state === 'none' ? `PresenThor ${app.getVersion()} est à jour.` : u?.state === 'error' ? 'Impossible de vérifier les mises à jour.' : `Nouvelle version ${u?.version} : voir le bandeau de la régie.`, detail: u?.error || '' }); }).catch(() => {}) },
       { label: 'arnisoundtools.com', click: () => shell.openExternal('https://arnisoundtools.com') },
     ] },
   ]));
@@ -255,6 +258,11 @@ app.whenReady().then(async () => {
     const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Dossier des enregistrements', defaultPath: recorder.folder(), properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
+
+  // Mises à jour (GitHub Releases).
+  updater = new Updater({ server });
+  server.store.updater = updater;
+  updater.start();
 
   // Sorties publiées en NDI : suivies à chaque changement d'état (et à l'ouverture des fenêtres).
   ndiOut = new NdiOutputs({ server, getScreenWindow: (id) => outputs.get(id) });

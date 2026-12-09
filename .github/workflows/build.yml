@@ -1,11 +1,17 @@
 # Construit automatiquement les installeurs PresenThor (Mac et Windows)
 # sur les machines de GitHub. Les fichiers sont à télécharger dans l'onglet
 # « Actions » du dépôt (section « Artifacts » en bas de chaque exécution).
+# Version publique : changer "version" dans package.json, puis pousser un tag
+# du même numéro (ex. v0.2.0). Les installeurs sont alors publiés dans
+# « Releases » et les apps déjà installées proposent la mise à jour.
 name: Installeurs PresenThor
 
 on:
   push:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -36,9 +42,10 @@ jobs:
         # Pas de certificat Apple / Microsoft : signature ad hoc sur Mac, aucune sur Windows.
         # bash aussi sous Windows : PowerShell découpe l'option -c.mac.identity.
         shell: bash
-        run: npx electron-builder ${{ matrix.target }} --publish never -c.mac.identity=-
+        run: npx electron-builder ${{ matrix.target }} --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }} -c.mac.identity=-
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.artifact }}

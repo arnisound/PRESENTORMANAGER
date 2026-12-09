@@ -444,3 +444,4 @@ body.locked [data-act="add-layer"], body.locked [data-act="add-col"] { opacity: 
 .rec-btn.warn { box-shadow: 0 0 0 2px #f59e0b inset; }
 .prefs-main h4 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .rec-btn.on .lbl { display: none; }
+.upd-btn { background: #0c4a6e; border-color: #38bdf8; color: #e0f2fe; font-weight: 600; }

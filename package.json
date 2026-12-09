@@ -4,6 +4,7 @@
   "private": true,
   "dependencies": {
     "adm-zip": "^0.6.1",
+    "electron-updater": "^6.8.11",
     "express": "^5.3.0",
     "multer": "^2.5.0",
     "pdfjs-dist": "^4.10.38",
@@ -79,7 +80,15 @@
     },
     "icon": "build/icon.png",
     "artifactName": "PresenThor-${version}-${os}-${arch}.${ext}",
-    "copyright": "© 2026 arnisoundtools.com"
+    "copyright": "© 2026 arnisoundtools.com",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "arnisound",
+        "repo": "PRESENTORMANAGER",
+        "releaseType": "release"
+      }
+    ]
   },
   "optionalDependencies": {
     "@stagetimerio/grandiose": "^0.2.1",
