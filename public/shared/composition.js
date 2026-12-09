@@ -1,6 +1,7 @@
 // Rendu de la composition : les calques actifs sont empilés (calque 1 en bas)
 // et mélangés en temps réel — opacité, mode de fusion, transformation, effets,
 // masque. Chaque calque garde le rendu "sans coupure" (préparation puis fondu).
+import { deckOf, origSlide, slideLabel } from './client.js';
 import { Stage, describe, effectsCss, transformCss, MASK_CSS, clipGain, masterGain } from './renderer.js';
 
 export class CompositionView {
@@ -101,7 +102,8 @@ export function deckInfo(state) {
   if (!cue) return null;
   const media = cue.mediaId ? state.media.find((m) => m.id === cue.mediaId) : null;
   const slide = lc.slides?.[cue.id] || 1;
-  const pages = media?.pages || 1;
-  const notes = [cue.notes, media?.notes?.[slide - 1]].filter(Boolean).join('\n\n');
-  return { cue, slide, pages, next: slide < pages ? slide + 1 : null, notes };
+  const dk = deckOf(media, cue);
+  const pages = dk.pages;
+  const notes = [cue.notes, media?.notes?.[origSlide(dk, slide) - 1]].filter(Boolean).join('\n\n');
+  return { cue, slide, pages, next: slide < pages ? slide + 1 : null, notes, label: slideLabel(dk, slide), nextLabel: slide < pages ? slideLabel(dk, slide + 1) : '', dk };
 }

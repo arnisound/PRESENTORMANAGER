@@ -11,7 +11,7 @@ import multer from 'multer';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { Store, uid, pollResults } from './store.js';
-import { processMedia, kindOf, officeConverters, queueVideo, pptxNotes, pptxMedia } from './media.js';
+import { processMedia, kindOf, officeConverters, queueVideo, pptxNotes, pptxMedia, buildSteps } from './media.js';
 import { prepareVideo, optimizeVideo, ffmpeg, probeFull, makeProxy } from './video.js';
 import { startNdiDiscovery } from './ndi.js';
 import { PtzManager } from './ptz.js';
@@ -46,6 +46,10 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
         m.videos = pptxMedia(path.join(mediaDirPath, m.source), mediaDirPath, m.id);
         m.pptxV = 2;
       } catch {}
+    }
+    // Animations au clic rejouées sans PowerPoint : analyse des présentations déjà importées.
+    if (m.kind === 'slides' && m.source && /\.(pptx|ppsx)$/i.test(m.source) && (m.pptxV || 0) < 3 && m.status === 'ready') {
+      buildSteps(m, path.join(mediaDirPath, m.source), mediaDirPath, () => store.emit()).catch((e) => { m.buildError = e.message; m.pptxV = 3; m.status = 'ready'; }).finally(() => store.emit());
     }
     if (m.kind === 'audio' && m.duration == null && ffmpeg()) queueVideo(async () => { m.duration = (await probeFull(path.join(mediaDirPath, m.file))).duration; store.emit(); });
   }

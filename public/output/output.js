@@ -241,8 +241,8 @@ function presenterView(opts) {
       const bh = brandHtml(brandFor(s, 'brandOnPresenter'), 'p-brand');
       if ($('[data-brand]')._h !== bh) { $('[data-brand]')._h = bh; $('[data-brand]').innerHTML = bh; }
       $('[data-cur]').textContent = d ? d.cue.name : '';
-      $('[data-next]').textContent = d?.next ? `${d.next} / ${d.pages}` : '';
-      $('[data-count]').textContent = d ? `${d.slide} / ${d.pages}` : '';
+      $('[data-next]').textContent = d?.next ? d.nextLabel : '';
+      $('[data-count]').textContent = d ? d.label : '';
       $('[data-notes]').textContent = d?.notes || '';
       const msgFresh = s.message && client.now() - s.message.at < 10 * 60 * 1000;
       $('[data-msg]').innerHTML = msgFresh ? `<div class="p-msg">${esc(s.message.text)}</div>` : '';

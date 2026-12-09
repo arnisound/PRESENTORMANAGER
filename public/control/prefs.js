@@ -95,7 +95,9 @@ export function openPrefs({ getState, send, info, toast }) {
         + row('Couleur de fond des sorties', color('outputBackground'))
         + row('Empêcher la mise en veille des écrans', chk('keepAwake'))
         + row('Qualité de rendu des présentations', sel('renderScale', [[1, 'Standard'], [1.5, 'Haute'], [2, 'Très haute (écrans Retina / 4K)'], [3, 'Maximale']]), 'Plus haut = plus net, mais plus de mémoire.')
-        + row('Diapositives préchargées en avance', num('preloadSlides', 0, 10));
+        + row('Diapositives préchargées en avance', num('preloadSlides', 0, 10))
+        + row('Rejouer les animations PowerPoint', chk('pptAnimations'), 'Apparitions au clic (fondu, entrée, balayage, zoom…) rejouées sans PowerPoint. Désactivé : l\'étape s\'affiche directement.')
+        + row('Transitions entre diapositives de PowerPoint', chk('pptTransitions'), 'Fondu, poussée, balayage… définis dans le fichier. Désactivé : passage sec.');
     } else if (section === 'lt') {
       h = row('Couleur d\'accent', color('accent'), 'Barres de sondage, bandeau, QR code…')
         + row('Position du bandeau (lower-third)', sel('lowerThirdPosition', [['left', 'En bas à gauche'], ['center', 'En bas au centre'], ['right', 'En bas à droite']]))

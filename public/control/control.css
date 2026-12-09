@@ -344,3 +344,4 @@ body.panel-mode .qr { width: 160px; height: 160px; }
 .brand-preview { display: flex; align-items: center; gap: 14px; padding: 12px; background: #0c0c0e; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; min-height: 80px; }
 .brand-preview img { max-height: 70px; max-width: 220px; object-fit: contain; }
 .top .brand-co { display: flex; align-items: center; gap: 6px; } .top .brand-co img { height: 26px; max-width: 120px; object-fit: contain; } .top .brand-co span { display: none; }
+.slides-strip .thumb.step { opacity: .8; } .slides-strip .thumb.step .slide-n { background: #2f7de1; }

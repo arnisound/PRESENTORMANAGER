@@ -1,7 +1,7 @@
 // Moteur de rendu "sans coupure" : chaque contenu est préparé dans un calque
 // invisible, et n'est affiché (fondu ou cut) qu'une fois entièrement prêt.
 // L'ancien calque reste à l'écran jusque-là : jamais d'écran noir intempestif.
-import { esc } from './client.js';
+import { esc, deckOf, origSlide } from './client.js';
 import { guestStream, syncGuests } from './rtc.js';
 
 const normUrl = (u) => { const v = String(u || '').trim(); return !v || /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : 'https://' + v; };
@@ -123,7 +123,14 @@ export function describe(state, pos, { blackout = false, logo = false, depth = 0
           return { ...base, type: 'capture', key: `cap:${cue.id}:${nat.sourceId}:${cr.t || 0}:${cr.r || 0}:${cr.b || 0}:${cr.l || 0}`, sourceId: nat.sourceId, crop: cr };
         }
       }
-      return { ...base, key: `${cue.id}:${pos.slide}:${media.file}`, src: '/media/' + media.file, slide: pos.slide, pages: media.pages };
+      {
+        // Animations au clic : chaque clic est une page ; on garde la diapo d'origine
+        // (notes, vidéos, transition) et l'effet à rejouer.
+        const dk = deckOf(media, cue);
+        const slide = Math.min(pos.slide, dk.pages);
+        const orig = origSlide(dk, slide);
+        return { ...base, key: `${cue.id}:${slide}:${dk.file}`, src: '/media/' + dk.file, slide, pages: dk.pages, orig, build: dk.builds?.[slide - 1] || null, slideTransition: media.transitions?.[orig - 1] || null };
+      }
     case 'video':
     case 'audio':
       if (!media) return { ...base, key: 'wait:' + cue.id, type: 'placeholder', label: 'Média manquant' };
@@ -162,7 +169,7 @@ export function notesFor(state, pos) {
     return [cue.notes, inner].filter(Boolean).join('\n\n');
   }
   const media = cue.mediaId ? state.media.find((m) => m.id === cue.mediaId) : null;
-  const slideNotes = cue.type === 'slides' ? media?.notes?.[pos.slide - 1] || '' : '';
+  const slideNotes = cue.type === 'slides' ? media?.notes?.[origSlide(deckOf(media, cue), pos.slide) - 1] || '' : '';
   return [cue.notes, slideNotes].filter(Boolean).join('\n\n');
 }
 
@@ -215,6 +222,12 @@ export class Stage {
     this.renderOverlay(overlay);
     this.renderOverlayScenes(state, overlayScenes || []);
     if (this.current && this.current.key === desc.key) return this.current.update(desc, state);
+    // Clic dans la même diapo (animations) : l'image change sur place, les vidéos continuent.
+    if (this.current?.sameSlide?.(desc)) {
+      if (this.pending) { this.pending.destroy(); this.pending = null; }
+      this.current.step(desc);
+      return this.current.update(desc, state);
+    }
     if (this.pending && this.pending.key === desc.key) return this.pending.update(desc, state);
     if (this.pending) this.pending.destroy();
     const layer = new Layer(this, desc);
@@ -232,8 +245,10 @@ export class Stage {
     const s = this.state?.settings || {};
     // Fondu entre éléments du conducteur, cut entre diapositives (comme PowerPoint).
     const sameCue = old && old.desc.cue && layer.desc.cue && old.desc.cue.id === layer.desc.cue.id;
-    const ms = sameCue ? 0 : this.opts.transitionMs ? this.opts.transitionMs() : s.transition === 'cut' ? 0 : s.transitionMs ?? 400;
-    const tr = this.opts.transitionSpec?.() || {};
+    // Transition propre à la diapo (définie dans PowerPoint), entre deux diapos d'une même présentation.
+    const st = sameCue && layer.desc.slideTransition && s.pptTransitions !== false && !this.opts.monitor ? layer.desc.slideTransition : null;
+    const ms = st ? st.ms : sameCue ? 0 : this.opts.transitionMs ? this.opts.transitionMs() : s.transition === 'cut' ? 0 : s.transitionMs ?? 400;
+    const tr = st ? { type: st.type, curve: 'ease-in-out', audio: false } : this.opts.transitionSpec?.() || {};
     const type = ms ? tr.type || 'fade' : 'cut';
     layer.el.style.transition = 'none';
     layer.el.style.opacity = 1;
@@ -320,6 +335,96 @@ export class Stage {
   }
 }
 
+// ---------------------------------------------------------------- animations PowerPoint
+// Zone (en pixels) où les deux images diffèrent, limitée à la boîte de la forme.
+function changedRect(a, b, box) {
+  const W = a.width, H = a.height;
+  let x0 = 0, y0 = 0, x1 = W, y1 = H;
+  if (box) {
+    x0 = Math.max(0, Math.floor(box[0] * W) - 2); y0 = Math.max(0, Math.floor(box[1] * H) - 2);
+    x1 = Math.min(W, Math.ceil((box[0] + box[2]) * W) + 2); y1 = Math.min(H, Math.ceil((box[1] + box[3]) * H) + 2);
+  }
+  const rw = x1 - x0, rh = y1 - y0;
+  if (rw < 1 || rh < 1) return null;
+  try {
+    const da = a.getContext('2d').getImageData(x0, y0, rw, rh).data, db = b.getContext('2d').getImageData(x0, y0, rw, rh).data;
+    let minX = rw, minY = rh, maxX = -1, maxY = -1;
+    const stepPx = Math.max(1, Math.round(Math.min(rw, rh) / 400));
+    for (let y = 0; y < rh; y += stepPx) {
+      for (let x = 0; x < rw; x += stepPx) {
+        const i = (y * rw + x) * 4;
+        if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 24) {
+          if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) return null;
+    const pad = stepPx + 2;
+    const rx = Math.max(0, x0 + minX - pad), ry = Math.max(0, y0 + minY - pad);
+    return { x: rx, y: ry, w: Math.min(W, x0 + maxX + pad + 1) - rx, h: Math.min(H, y0 + maxY + pad + 1) - ry };
+  } catch { return box ? { x: x0, y: y0, w: rw, h: rh } : null; }
+}
+
+function piece(srcCanvas, r) {
+  const c = document.createElement('canvas');
+  c.width = r.w; c.height = r.h;
+  c.getContext('2d').drawImage(srcCanvas, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+  const W = srcCanvas.width, H = srcCanvas.height;
+  c.className = 'build-piece';
+  Object.assign(c.style, { left: (r.x / W) * 100 + '%', top: (r.y / H) * 100 + '%', width: (r.w / W) * 100 + '%', height: (r.h / H) * 100 + '%' });
+  return c;
+}
+
+// Rejoue un clic : les formes qui apparaissent arrivent avec leur effet, celles qui
+// sortent s'effacent ; le reste de la diapo ne bouge pas.
+function playBuild(box, oldC, newC, fx) {
+  const W = newC.width, H = newC.height;
+  const items = fx.map((f) => ({ f, r: changedRect(oldC, newC, f.box) })).filter((x) => x.r);
+  if (!items.length) { oldC.replaceWith(newC); return; }
+  // Fond : nouvelle image où les zones d'apparition gardent l'ancien contenu (l'objet arrive par-dessus).
+  const base = document.createElement('canvas');
+  base.width = W; base.height = H; base.className = 'slide-page';
+  const g = base.getContext('2d');
+  g.drawImage(newC, 0, 0);
+  for (const { f, r } of items) if (f.cls === 'in') g.drawImage(oldC, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
+  oldC.replaceWith(base);
+  let end = 0;
+  const pieces = [];
+  for (const { f, r } of items) {
+    const p = piece(f.cls === 'in' ? newC : oldC, r);
+    box.insertBefore(p, base.nextSibling);
+    pieces.push(p);
+    const ms = Math.max(1, f.ms || 0);
+    end = Math.max(end, f.delay + ms);
+    const o = { duration: ms, delay: f.delay || 0, easing: f.fx === 'fly' ? 'cubic-bezier(.2,.7,.2,1)' : 'ease-in-out', fill: 'both' };
+    // Distance de vol : depuis le bord de la diapo, dans la direction choisie.
+    const off = { left: [-(r.x + r.w) / r.w * 100, 0], right: [(W - r.x) / r.w * 100, 0], top: [0, -(r.y + r.h) / r.h * 100], bottom: [0, (H - r.y) / r.h * 100], center: [0, 0] }[f.dir] || [0, 100];
+    const peek = { left: [-100, 0], right: [100, 0], top: [0, -100], bottom: [0, 100], center: [0, 0] }[f.dir] || [0, 100];
+    const clipFrom = { left: 'inset(0 100% 0 0)', right: 'inset(0 0 0 100%)', top: 'inset(0 0 100% 0)', bottom: 'inset(100% 0 0 0)', center: 'inset(50% 50% 50% 50%)' }[f.dir] || 'inset(100% 0 0 0)';
+    let k;
+    switch (f.fx) {
+      case 'appear': k = [{ opacity: 0 }, { opacity: 0, offset: 0.999 }, { opacity: 1 }]; break;
+      case 'fly': k = [{ transform: `translate(${off[0]}%, ${off[1]}%)` }, { transform: 'translate(0, 0)' }]; break;
+      case 'peek': k = [{ transform: `translate(${peek[0]}%, ${peek[1]}%)`, clipPath: clipFrom }, { transform: 'translate(0, 0)', clipPath: 'inset(0 0 0 0)' }]; break;
+      case 'wipe': k = [{ clipPath: clipFrom }, { clipPath: 'inset(0 0 0 0)' }]; break;
+      case 'split': k = [{ clipPath: f.dir === 'left' || f.dir === 'right' ? 'inset(0 50% 0 50%)' : 'inset(50% 0 50% 0)' }, { clipPath: 'inset(0 0 0 0)' }]; break;
+      case 'circle': k = [{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }]; break;
+      case 'zoom': k = [{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1)' }]; break;
+      default: k = [{ opacity: 0 }, { opacity: 1 }];
+    }
+    if (f.cls === 'out') k = k.slice().reverse().map((x, i, arr) => ({ ...x, offset: x.offset != null ? 1 - x.offset : i / (arr.length - 1) }));
+    try { p.animate(k, o); } catch { /* navigateur sans Web Animations : image finale directe */ }
+  }
+  const finish = () => {
+    clearTimeout(timer);
+    if (box._finish === finish) box._finish = null;
+    if (base.isConnected) base.replaceWith(newC);
+    for (const p of pieces) p.remove();
+  };
+  const timer = setTimeout(finish, end + 40);
+  box._finish = finish;
+}
+
 class Layer {
   constructor(stage, desc) {
     this.stage = stage;
@@ -365,7 +470,8 @@ class Layer {
         box.style.setProperty('--ar', src.width / src.height);
         box.append(c);
         el.append(box);
-        const vids = (d.media?.videos || []).filter((v) => v.slide === d.slide);
+        c.className = 'slide-page';
+        const vids = (d.media?.videos || []).filter((v) => v.slide === (d.orig || d.slide));
         this.slideMedia = vids.map((v) => {
           const m = document.createElement(v.kind === 'audio' ? 'audio' : 'video');
           m.src = '/media/' + v.file;
@@ -583,6 +689,37 @@ class Layer {
     });
   }
 
+  // Même diapo d'origine, même fichier : un clic d'animation (ou retour arrière).
+  sameSlide(d) {
+    const c = this.desc;
+    return c.type === 'slides' && d.type === 'slides' && c.cue?.id === d.cue?.id && c.src === d.src && !!d.build && !!c.build && c.orig === d.orig && !this.destroyed;
+  }
+
+  async step(d) {
+    const prev = this.desc;
+    this.desc = d;
+    this.key = d.key;
+    const tok = (this.stepTok = (this.stepTok || 0) + 1);
+    await this.ready;
+    const { w, h } = this.stage.size();
+    const src = await pageCanvas(d.src, d.slide, w, h).catch(() => null);
+    if (!src || tok !== this.stepTok || this.destroyed) return;
+    const box = this.el.querySelector('.slide-box');
+    box?._finish?.(); // clic rapide : l'animation précédente se termine aussitôt
+    const oldC = box?.querySelector('canvas.slide-page');
+    if (!box || !oldC) return;
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    c.className = 'slide-page';
+    c.getContext('2d').drawImage(src, 0, 0);
+    const forward = d.build.k === prev.build.k + 1;
+    const cropped = getComputedStyle(this.el).getPropertyValue('--crop').trim() && getComputedStyle(this.el).getPropertyValue('--crop').trim() !== 'none';
+    if (!forward || this.stage.opts.monitor || cropped || !d.build.fx?.length || this.stage.state?.settings?.pptAnimations === false) { oldC.replaceWith(c); return; }
+    playBuild(box, oldC, c, d.build.fx);
+    // Préchargement de l'étape suivante.
+    if (d.slide < d.pages) pageCanvas(d.src, d.slide + 1, w, h).catch(() => {});
+  }
+
   activate() {
     this.active = true;
     this.syncMedia();
@@ -636,7 +773,7 @@ class Layer {
   // PowerPoint) quand la diapo s'affiche, puis jouent normalement — sans recalage qui
   // pourrait les faire sauter.
   syncSlideMedia() {
-    const vids = (this.desc.media?.videos || []).filter((v) => v.slide === this.desc.slide);
+    const vids = (this.desc.media?.videos || []).filter((v) => v.slide === (this.desc.orig || this.desc.slide));
     this.slideMedia.forEach((m, i) => {
       const info = vids[i] || {};
       const st = info.start || 0;
@@ -908,7 +1045,7 @@ export function slideCount(state, cue) {
     return main ? slideCount(state, state.cues.find((c) => c.id === main.cueId)) : 1;
   }
   if (cue?.type !== 'slides') return 1;
-  return Math.max(1, state.media.find((m) => m.id === cue.mediaId)?.pages || 1);
+  return Math.max(1, deckOf(state.media.find((m) => m.id === cue.mediaId), cue).pages);
 }
 export function stepFrom(state, pos, dir) {
   const cues = state?.cues || [];

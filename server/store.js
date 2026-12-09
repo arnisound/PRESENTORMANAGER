@@ -64,6 +64,8 @@ function defaultState() {
       keepAwake: true,
       renderScale: 2,
       preloadSlides: 2,
+      pptAnimations: true,
+      pptTransitions: true,
       // Bandeau (lower-third)
       lowerThirdPosition: 'left',
       lowerThirdStyle: 'dark',
@@ -182,7 +184,12 @@ export class Store {
 
   slideCount(cue) {
     if (!cue) return 1;
-    if (cue.type === 'slides') return Math.max(1, this.mediaOf(cue)?.pages || 1);
+    if (cue.type === 'slides') {
+      // Animations au clic (sans PowerPoint) : une page par étape.
+      const m = this.mediaOf(cue);
+      if (m?.buildFile && m.builds?.length && !['flat', 'powerpoint'].includes(cue.engine)) return m.builds.length;
+      return Math.max(1, m?.pages || 1);
+    }
     if (cue.type === 'scene') {
       // Dans une scène, suivant/précédent pilote le calque principal (une présentation).
       const main = mainLayer(cue, this.state.cues);

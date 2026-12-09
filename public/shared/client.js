@@ -163,3 +163,20 @@ export function brandFor(state, where) {
   return { name: st.companyName || '', logo: m ? '/media/' + m.file : null };
 }
 export const brandHtml = (b, cls = 'brand-co') => (b ? `<div class="${cls}">${b.logo ? `<img src="${esc(b.logo)}" alt="">` : ''}${b.name ? `<span>${esc(b.name)}</span>` : ''}</div>` : '');
+
+// Présentation : PDF utilisé selon le rendu choisi. Avec des animations au clic,
+// chaque clic est une page (media.builds décrit l'étape et l'effet à rejouer).
+export function deckOf(media, cue) {
+  if (!media) return { file: null, pages: 1, builds: null };
+  if (media.buildFile && media.builds?.length && !['flat', 'powerpoint'].includes(cue?.engine)) return { file: media.buildFile, pages: media.builds.length, builds: media.builds };
+  return { file: media.file, pages: media.pages || 1, builds: null };
+}
+// Numéro de la diapositive d'origine (notes, vidéos intégrées, transitions).
+export const origSlide = (dk, page) => dk?.builds?.[page - 1]?.s || page;
+// « 3 / 12 » ou « 3 / 12 · clic 1/2 » pour l'affichage.
+export function slideLabel(dk, page) {
+  const b = dk?.builds?.[page - 1];
+  if (!b) return `${page} / ${dk?.pages || 1}`;
+  const total = dk.builds[dk.builds.length - 1].s;
+  return `${b.s} / ${total}` + (b.k ? ` · clic ${b.k}/${b.n}` : '');
+}

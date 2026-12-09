@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import AdmZip from 'adm-zip';
+import { expandPptx } from './pptx-anim.js';
 import { prepareVideo, probeFull, ffmpeg } from './video.js';
 
 const KINDS = {
@@ -241,6 +242,31 @@ export function pptxMedia(file, mediaDir, mediaId) {
   return out;
 }
 
+// Pages d'étapes (animations au clic) : convertit la copie « une page par clic ».
+export async function buildSteps(media, filePath, mediaDir, onUpdate) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'presenthor-steps-'));
+  try {
+    const ext = path.extname(media.name).toLowerCase();
+    const r = expandPptx(filePath, path.join(work, 'steps' + ext));
+    media.transitions = r.transitions?.some(Boolean) ? r.transitions : undefined;
+    if (!r.file) return;
+    media.status = 'converting'; media.converter = (media.converter || '') + ' · animations'; onUpdate();
+    const pdf = await convertToPdf(r.file, work);
+    const pages = await pdfPageCount(pdf);
+    if (pages !== r.builds.length) throw new Error(`étapes : ${pages} pages pour ${r.builds.length} attendues`);
+    const name = media.id + '.steps.pdf';
+    fs.copyFileSync(pdf, path.join(mediaDir, name));
+    media.buildFile = name;
+    media.builds = r.builds;
+    media.buildError = undefined;
+  } finally {
+    media.pptxV = 3;
+    media.status = 'ready';
+    fs.rmSync(work, { recursive: true, force: true });
+    if (media.converter) media.converter = media.converter.replace(' · animations', '');
+  }
+}
+
 function decode(s) {
   return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 }
@@ -272,6 +298,8 @@ export async function processMedia(media, filePath, mediaDir, onUpdate) {
       media.source = media.file; // garde l'original pour ré-export éventuel
       media.file = finalName;
       media.pages = await pdfPageCount(path.join(mediaDir, finalName));
+      // Animations au clic : version « une page par étape », rejouée sans PowerPoint.
+      if (/\.(pptx|ppsx)$/i.test(media.name)) await buildSteps(media, filePath, mediaDir, onUpdate).catch((e) => { media.buildError = e.message; });
     } else if (kind === 'slides') {
       media.kind = 'slides';
       media.pages = await pdfPageCount(filePath);

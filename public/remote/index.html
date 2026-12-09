@@ -68,7 +68,7 @@
     <button id="nextBtn" class="next">SUIVANT ▶</button>
   </div>
 <script type="module">
-import { brandFor, brandHtml, Client, fmtTime, timerValue, timerVisible } from '/shared/client.js';
+import { brandFor, brandHtml, Client, esc, fmtTime, timerValue, timerVisible } from '/shared/client.js';
 import { Stage, describe } from '/shared/renderer.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 const $ = (s) => document.getElementById(s);
@@ -134,7 +134,7 @@ function render(s) {
   const d = deckInfo(s);
   const col = s.live.comp?.column;
   $('cur').textContent = d ? d.cue.name : col != null ? s.comp.columns[col]?.name || '—' : '—';
-  $('count').innerHTML = d ? `${d.slide}<small> / ${d.pages}</small>` : '';
+  $('count').innerHTML = d ? (d.dk?.builds ? esc(d.label).replace(' / ', '<small> / ').replace(' · ', '</small><small> · ') + '</small>' : `${d.slide}<small> / ${d.pages}</small>`) : '';
   $('notes').textContent = d?.notes || '';
   if (d?.next) {
     next.update(s, describe(s, { cueId: d.cue.id, slide: d.next }));

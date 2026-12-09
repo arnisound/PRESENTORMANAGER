@@ -51,6 +51,7 @@ L'interface fonctionne comme une table de mixage vidéo : une **grille de calque
 - **Sans coupure** : chaque clip est préparé en arrière-plan avant d'être affiché, et la diapositive suivante est préchargée.
 - **PowerPoint** :
   - **images + vidéos intégrées** (fonctionne partout). Conversion via LibreOffice, ou à défaut PowerPoint (Windows / Mac) ou Keynote (Mac) ;
+  - **animations au clic sans PowerPoint** : les apparitions / disparitions de chaque clic (puces une par une, formes, images) sont rejouées avec leur effet (fondu, entrée, balayage, fractionner, cercle, zoom…), sans recharger la diapo ni couper ses vidéos ; les transitions entre diapos du fichier (fondu, poussée, balayage, zoom) sont aussi rejouées. Chaque clic de la télécommande joue l'étape suivante (réglable : *Préférences → Lecture*, ou « Images seules » dans le clip) ;
   - **PowerPoint natif** (app Mac / PC avec PowerPoint) : animations et transitions conservées.
 - **Routage AUX** : chaque calque va dans la composition principale et/ou sur des écrans précis. Exemples : un logo seulement sur les écrans latéraux, un retour particulier pour la régie. Un clip peut aussi être envoyé seul sur une sortie (clic droit).
 - **Pages web** (app Mac / PC) : vrai navigateur intégré. Pas de blocage d'intégration, et les connexions sont mémorisées. Une adresse sans `https://` est corrigée automatiquement.
@@ -206,6 +207,7 @@ server/        Serveur Node (Express + WebSocket) : état du show, médias, conv
   store.js     État du show, actions, sondages, Q&R
   comp.js      Composition : calques × colonnes, déclenchement, lecture, télécommande
   media.js     Import, conversion PowerPoint→PDF, extraction des notes et des vidéos
+  pptx-anim.js Animations au clic : chronologie du .pptx, copie « une page par clic », transitions
   ndi.js       Découverte des sources NDI
 public/
   shared/      Moteur de rendu sans coupure, composition (calques mélangés), mapping, client temps réel

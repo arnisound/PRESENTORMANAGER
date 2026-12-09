@@ -1,6 +1,6 @@
 // Régie PresenThor : grille calques × colonnes (déclenchement de clips en direct),
 // moniteurs, propriétés Composition / Calque / Clip, navigateur de médias et sources.
-import { brandFor, brandHtml, Client, bindClicker, esc, fmtTime, timerValue, timerVisible, getPin } from '/shared/client.js';
+import { brandFor, brandHtml, deckOf, slideLabel, Client, bindClicker, esc, fmtTime, timerValue, timerVisible, getPin } from '/shared/client.js';
 import { Stage, describe, pdfThumb, joinUrl } from '/shared/renderer.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 import { openSceneEditor } from '/control/scene-editor.js';
@@ -151,10 +151,11 @@ function thumbHtml(cue) {
     }
     case 'slides': {
       if (!m || m.status !== 'ready') return icon(m?.status === 'error' ? 'erreur' : 'conversion…');
-      const n = S.live.comp?.slides?.[cue.id] || 1;
-      const k = `s:${m.file}:${n}`;
-      requestThumb(k, () => slideThumb(m.file, n));
-      const tag = `<span class="slide-n">${n}/${m.pages}</span>`;
+      const dk = deckOf(m, cue);
+      const n = Math.min(S.live.comp?.slides?.[cue.id] || 1, dk.pages);
+      const k = `s:${dk.file}:${n}`;
+      requestThumb(k, () => slideThumb(dk.file, n));
+      const tag = `<span class="slide-n">${esc(slideLabel(dk, n).replace(/ /g, ''))}</span>`;
       return (thumbs.get(k) ? img(thumbs.get(k)) : `<span class="ico">📑</span>`) + tag;
     }
     case 'color': return `<div style="position:absolute;inset:0;background:${esc(cue.color || '#000')}"></div>`;
@@ -273,7 +274,7 @@ function renderAll() {
   }
   const d = deckInfo(S);
   $('#deck').hidden = !d;
-  if (d) $('#deck-label').textContent = `${d.cue.name} · ${d.slide}/${d.pages}`;
+  if (d) $('#deck-label').textContent = `${d.cue.name} · ${d.label}`;
   outMon?.update(S);
   const active = Object.values(S.live.comp.active || {}).length;
   $('#out-info').textContent = S.live.blackout ? 'NOIR' : `${active} calque${active > 1 ? 's' : ''} actif${active > 1 ? 's' : ''}`;
@@ -326,7 +327,7 @@ function renderTransport() {
   const live = S.live.comp;
   let h = '';
   const d = deckInfo(S);
-  if (d) h += `<div class="tp-row"><b>📑 ${esc(d.cue.name)}</b><button class="btn sm" data-act="deck-prev">◀</button><span class="t" style="min-width:50px;text-align:center">${d.slide} / ${d.pages}</span><button class="btn sm" data-act="deck-next">▶</button><span class="hint">télécommande / ← →</span></div>`;
+  if (d) h += `<div class="tp-row"><b>📑 ${esc(d.cue.name)}</b><button class="btn sm" data-act="deck-prev">◀</button><span class="t" style="min-width:50px;text-align:center">${esc(d.label)}</span><button class="btn sm" data-act="deck-next">▶</button><span class="hint">télécommande / ← →</span></div>`;
   for (const l of [...S.comp.layers].reverse()) {
     const pb = live.pb?.[l.id];
     if (!pb) continue;
@@ -434,14 +435,18 @@ function clipProps() {
     h += field('Média', `<select ${f('mediaId')}>${sel_([['', '—'], ...S.media.filter((m) => (m.kind === 'office' ? 'slides' : m.kind) === c.type).map((m) => [m.id, m.name])], c.mediaId)}</select>`);
   }
   if (c.type === 'slides' && media?.status === 'ready') {
-    const cur = S.live.comp.slides?.[c.id] || 1;
-    h += `<div class="box"><div class="box-head"><b>Diapositives</b><span class="row"><button class="btn sm" data-act="slide-delta" data-d="-1">◀</button><span>${cur} / ${media.pages}</span><button class="btn sm" data-act="slide-delta" data-d="1">▶</button></span></div>
-      <div class="slides-strip">${Array.from({ length: media.pages }, (_, i) => {
-        const k = `s:${media.file}:${i + 1}`;
-        requestThumb(k, () => slideThumb(media.file, i + 1));
-        return `<div class="thumb${cur === i + 1 ? ' cur' : ''}" data-slide="${i + 1}">${thumbs.get(k) ? `<img src="${thumbs.get(k)}" alt="">` : `<span class="ico">${i + 1}</span>`}<span class="slide-n">${i + 1}</span></div>`;
+    const dk = deckOf(media, c);
+    const cur = Math.min(S.live.comp.slides?.[c.id] || 1, dk.pages);
+    h += `<div class="box"><div class="box-head"><b>Diapositives</b><span class="row"><button class="btn sm" data-act="slide-delta" data-d="-1">◀</button><span>${esc(slideLabel(dk, cur))}</span><button class="btn sm" data-act="slide-delta" data-d="1">▶</button></span></div>
+      <div class="slides-strip">${Array.from({ length: dk.pages }, (_, i) => {
+        const k = `s:${dk.file}:${i + 1}`;
+        requestThumb(k, () => slideThumb(dk.file, i + 1));
+        const b = dk.builds?.[i];
+        const lab = b ? (b.k ? `${b.s}.${b.k}` : `${b.s}`) : `${i + 1}`;
+        return `<div class="thumb${cur === i + 1 ? ' cur' : ''}${b?.k ? ' step' : ''}" data-slide="${i + 1}">${thumbs.get(k) ? `<img src="${thumbs.get(k)}" alt="">` : `<span class="ico">${lab}</span>`}<span class="slide-n">${lab}</span></div>`;
       }).join('')}</div>
-      ${field('Rendu', `<select ${f('engine')}>${sel_([['', `Images${media.videos?.length ? ` + ${media.videos.length} vidéo(s) intégrée(s)` : ''}`], ['powerpoint', 'PowerPoint natif (animations) — app Mac/PC + PowerPoint']], c.engine || '')}</select>`)}
+      ${field('Rendu', `<select ${f('engine')}>${sel_([['', media.builds ? `Animations au clic (sans PowerPoint)${media.videos?.length ? ` + ${media.videos.length} vidéo(s)` : ''}` : `Images${media.videos?.length ? ` + ${media.videos.length} vidéo(s) intégrée(s)` : ''}`], ...(media.builds ? [['flat', 'Images seules (sans les clics d\'animation)']] : []), ['powerpoint', 'PowerPoint natif (animations) — app Mac/PC + PowerPoint']], c.engine || '')}</select>`)}
+      ${media.builds && !c.engine ? `<span class="hint">${media.builds.filter((b) => b.k).length} clic(s) d'animation rejoué(s) : apparitions, entrées, balayages, zooms… Chaque clic de la télécommande joue l'étape suivante.</span>` : ''}${media.buildError && !media.builds ? `<span class="hint">Animations non préparées : ${esc(media.buildError)}</span>` : ''}
       ${c.engine === 'powerpoint' ? `<span class="hint">${!desktop ? 'Disponible dans l\'app Mac / PC.' : S.nativeInfo?.available ? `${esc(S.nativeInfo.app)} pilote le diaporama.` : 'PowerPoint non détecté : les images sont utilisées.'}${S.live.native?.cueId === c.id && S.live.native.error ? ' Erreur : ' + esc(S.live.native.error) : ''}</span>` : ''}
       ${media.notes?.some(Boolean) ? '<span class="hint">Notes du présentateur importées : visibles sur le retour présentateur et la télécommande.</span>' : ''}</div>`;
   }
