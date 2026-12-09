@@ -6,6 +6,7 @@ import { CompositionView, deckInfo } from '/shared/composition.js';
 import { openSceneEditor } from '/control/scene-editor.js';
 import { openMappingEditor } from '/control/mapping-editor.js';
 import { bindPtz, ptzSettingsHtml, ptzPadHtml, ptzCapable, isPtzCue } from '/control/ptz-pad.js';
+import { openCheck, openBackups } from './safety-ui.js';
 import { openPrefs } from '/control/prefs.js';
 import { guestStream, setReturnTracks } from '/shared/rtc.js';
 
@@ -257,6 +258,7 @@ document.getElementById('brand-slot')?.addEventListener('click', () => $('#prefs
 function renderAll() {
   applyCellW();
   renderBrand();
+  renderSafety();
   keepGuests();
   if (document.activeElement !== $('#show-name')) $('#show-name').value = S.show.name;
   document.title = (PANEL ? (PANEL_NAMES[PANEL] || PANEL) + ' · ' : '') + S.show.name + ' — PresenThor';
@@ -1144,7 +1146,33 @@ document.addEventListener('change', (e) => {
   if (el.dataset.setField) return send({ type: 'settings.update', patch: { [el.dataset.setField]: readValue(el) } });
 });
 
-$('#prefs-btn').onclick = () => openPrefs({ getState: () => S, send, info, toast });
+$('#prefs-btn').onclick = () => openPrefs({ getState: () => S, send, info, toast, openBackups: () => openBackups({ toast }) });
+
+// ------------------------------------------------------------------ fiabilité
+const undo = async (dir) => { const r = await client.send({ type: dir < 0 ? 'undo' : 'redo' }); toast(r?.error || (dir < 0 ? 'Annulé : ' : 'Rétabli : ') + (r?.label || '')); };
+$('#undo').onclick = () => undo(-1);
+$('#redo').onclick = () => undo(1);
+$('#check-btn').onclick = () => openCheck({ send, toast, onResult: (r) => { $('#check-btn').dataset.level = r.errors ? 'error' : r.warnings ? 'warn' : 'ok'; } });
+$('#lock-btn').onclick = () => {
+  const on = !S.live.locked;
+  send({ type: 'lock.set', value: on });
+  toast(on ? 'Mode spectacle : préparation verrouillée' : 'Régie déverrouillée');
+};
+function renderSafety() {
+  const h = S.history || {};
+  $('#undo').disabled = !h.undo || S.live.locked; $('#undo').title = h.undo ? `Annuler : ${h.undoLabel} (Ctrl/⌘+Z)` : 'Rien à annuler';
+  $('#redo').disabled = !h.redo || S.live.locked; $('#redo').title = h.redo ? `Rétablir : ${h.redoLabel} (Ctrl/⌘+Maj+Z)` : 'Rien à rétablir';
+  const locked = !!S.live.locked;
+  $('#lock-btn').innerHTML = locked ? '🔒<span class="lbl"> Spectacle</span>' : '🔓';
+  $('#lock-btn').classList.toggle('on', locked);
+  document.body.classList.toggle('locked', locked);
+  // Reprise après un arrêt brutal : on prévient une fois.
+  if (S.recovery && !renderSafety.told) {
+    renderSafety.told = true;
+    toast(S.recovery.from ? `Show récupéré depuis la sauvegarde ${S.recovery.from}` : 'Reprise : le direct en cours a été restauré', 6000);
+    client.send({ type: 'recovery.dismiss' });
+  }
+}
 $('#show-name').addEventListener('change', (e) => send({ type: 'show.rename', name: e.target.value }));
 $('#blackout').onclick = () => send({ type: 'blackout.toggle' });
 $('#clear-all').onclick = () => send({ type: 'comp.clear' });
@@ -1324,6 +1352,8 @@ window.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !['range', 'checkbox'].includes(t.type)) return;
   if (e.key === 'Escape') return closeMenu();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(e.shiftKey ? 1 : -1); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); return undo(1); }
   if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
     const i = +e.key - 1;
     if (i < S.comp.columns.length) send({ type: 'comp.column.trigger', col: i });
@@ -1459,8 +1489,8 @@ setInterval(() => {
 }, 200);
 
 let toastT;
-function toast(msg) {
+function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg; t.hidden = false;
-  clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 2600);
+  clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms);
 }

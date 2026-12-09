@@ -8,7 +8,7 @@ const SECTIONS = [
   ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['system', 'Système et sauvegarde'],
 ];
 
-export function openPrefs({ getState, send, info, toast }) {
+export function openPrefs({ getState, send, info, toast, openBackups }) {
   let section = 'brand';
   let sinks = [];
   const loadSinks = async (ask = false) => {
@@ -139,6 +139,9 @@ export function openPrefs({ getState, send, info, toast }) {
       h = row('Conversion PowerPoint / Keynote', `<span>${conv.length ? conv.join(', ') : 'aucun logiciel — installez LibreOffice (gratuit)'}</span>`)
         + row('Adresses réseau', (info.lan || []).map((u) => `<div class="link">${esc(u)}</div>`).join('') || '—')
         + row('Accès à la régie', `<span>${info.pinRequired ? 'Protégé par code PIN' : 'Libre sur le réseau local'}</span>`, 'Variable PRESENTHOR_PIN au lancement pour protéger la régie.')
+        + row('Sauvegardes horodatées et paquet de spectacle', '<button class="btn sm primary" data-backups>Ouvrir…</button>', 'Restaurer une version précédente, ou exporter / ouvrir un paquet .presenthor (show + tous les médias) pour changer de machine.')
+        + row('Sauvegarde automatique toutes les', num('backupEveryMin', 1, 60, 1, 'minutes'), 'Seulement si le show a changé.')
+        + row('Nombre de sauvegardes gardées', num('backupKeep', 5, 500))
         + row('Sauvegarde du show', `<div class="row"><a class="btn sm" href="/api/export${getPin() ? '?pin=' + encodeURIComponent(getPin()) : ''}">Exporter (.json)</a><label class="btn sm">Importer…<input type="file" accept=".json" data-import hidden></label></div>`, 'L\'export contient la grille, les réglages, les sondages ; les fichiers médias restent dans le dossier de l\'app.');
     }
     main.innerHTML = h;
@@ -158,6 +161,7 @@ export function openPrefs({ getState, send, info, toast }) {
   root.addEventListener('click', async (e) => {
     const t = e.target;
     if (t.closest('[data-close]') || t === root) return close();
+    if (t.closest('[data-backups]')) return openBackups?.();
     const sec = t.closest('[data-sec]');
     if (sec) { section = sec.dataset.sec; return render(); }
     if (t.closest('[data-sinks-ask]')) return loadSinks(true);

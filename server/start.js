@@ -11,3 +11,6 @@ if (!process.env.PRESENTHOR_PIN && !process.env.PRESENTOR_PIN) console.log('  (a
 const stop = async () => { await srv.close(); process.exit(0); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
+// Une erreur imprévue est journalisée sans arrêter le serveur pendant le spectacle.
+process.on('uncaughtException', (e) => console.error('[PresenThor] erreur', e));
+process.on('unhandledRejection', (e) => console.error('[PresenThor] promesse rejetée', e));

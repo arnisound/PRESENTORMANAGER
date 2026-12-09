@@ -42,6 +42,25 @@ function displayList() {
   }));
 }
 
+// Reprise automatique : une sortie dont le moteur de rendu plante ou se fige est
+// rechargée toute seule (le direct reprend là où il en était).
+function guardWindow(win, label) {
+  const reload = (why) => {
+    if (win.isDestroyed()) return;
+    console.error(`[PresenThor] ${label} : ${why} — rechargement`);
+    setTimeout(() => { if (!win.isDestroyed()) win.webContents.reload(); }, 800);
+  };
+  win.webContents.on('render-process-gone', (e, d) => { if (d.reason !== 'clean-exit') reload('rendu interrompu (' + d.reason + ')'); });
+  let hang;
+  win.on('unresponsive', () => { clearTimeout(hang); hang = setTimeout(() => reload('fenêtre figée'), 6000); });
+  win.on('responsive', () => clearTimeout(hang));
+  win.webContents.on('did-fail-load', (e, code, desc, url, main) => { if (main && code !== -3) setTimeout(() => { if (!win.isDestroyed()) win.loadURL(url); }, 1500); });
+}
+
+// Une erreur imprévue ne doit jamais fermer l'application en plein spectacle.
+process.on('uncaughtException', (e) => console.error('[PresenThor] erreur', e));
+process.on('unhandledRejection', (e) => console.error('[PresenThor] promesse rejetée', e));
+
 function openOutput(outputId, displayId) {
   closeOutput(outputId, false);
   const display = screen.getAllDisplays().find((d) => d.id === displayId);
@@ -63,6 +82,7 @@ function openOutput(outputId, displayId) {
   });
   win.on('closed', () => { if (outputs.get(outputId) === win) outputs.delete(outputId); });
   win.webContents.once('did-finish-load', () => ndiOut?.sync().catch(() => {}));
+  guardWindow(win, 'sortie ' + outputId);
   outputs.set(outputId, win);
   prefs.outputs[outputId] = { displayId: display ? display.id : null, open: true };
   savePrefs();
@@ -237,6 +257,7 @@ app.whenReady().then(async () => {
     width: 1440, height: 900, minWidth: 1000, minHeight: 640, title: 'PresenThor', backgroundColor: '#0a0a0b', icon: ICON,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false, sandbox: false, webviewTag: true },
   });
+  guardWindow(control, 'régie');
   control.loadURL(server.url + '/control/');
   control.on('closed', () => { control = null; app.quit(); });
   control.webContents.setWindowOpenHandler(({ url }) => {

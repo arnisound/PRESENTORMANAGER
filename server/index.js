@@ -11,6 +11,7 @@ import multer from 'multer';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { Store, uid, pollResults } from './store.js';
+import { writePackage, readPackage, preShowCheck } from './safety.js';
 import { processMedia, kindOf, officeConverters, queueVideo, pptxNotes, pptxMedia, buildSteps } from './media.js';
 import { prepareVideo, optimizeVideo, ffmpeg, probeFull, makeProxy } from './video.js';
 import { startNdiDiscovery } from './ndi.js';
@@ -104,7 +105,7 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     limits: { fileSize: 8 * 1024 ** 3 },
   });
 
-  app.post('/api/media', (req, res, next) => (authorized(req) ? next() : res.status(401).json({ error: 'PIN requis' })),
+  app.post('/api/media', (req, res, next) => (!authorized(req) ? res.status(401).json({ error: 'PIN requis' }) : store.state.live.locked ? res.status(423).json({ error: 'Régie verrouillée (mode spectacle)' }) : next()),
     upload.array('files', 50), (req, res) => {
       const created = [];
       for (const f of req.files || []) {
@@ -194,6 +195,46 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     if (!authorized(req)) return res.status(401).end();
     const r = store.importShow(req.body);
     res.status(r.error ? 400 : 200).json(r);
+  });
+
+  // ---------------------------------------------------------------- fiabilité
+  // Vérification avant spectacle.
+  app.get('/api/check', async (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    res.json(await preShowCheck(store, { mediaDir, screens: counters().outputs, officeConverters, ffmpegOk: !!ffmpeg(), backups: store.backups, pin }));
+  });
+  // Sauvegardes horodatées : liste, sauvegarde immédiate, restauration.
+  app.get('/api/backups', (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    res.json({ backups: store.backups.list() });
+  });
+  app.post('/api/backups', express.json(), (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    try {
+      if (req.body?.restore) {
+        const data = store.backups.read(req.body.restore);
+        const r = store.importShow(data);
+        return res.status(r.error ? 400 : 200).json(r);
+      }
+      res.json({ ok: true, name: store.backups.write(store.state, 'manuelle') });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+  // Paquet de spectacle : show + tous ses médias dans un seul fichier, pour changer de machine.
+  app.get('/api/package', (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    const name = (store.state.show.name || 'show').replace(/[\\/:*?"<>|]+/g, '-');
+    res.attachment(`${name}.presenthor`);
+    res.type('application/x-tar');
+    writePackage(res, store.state, mediaDir).catch(() => res.destroy());
+  });
+  app.post('/api/package', async (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    if (store.state.live.locked) return res.status(423).json({ error: 'Régie verrouillée (mode spectacle)' });
+    try {
+      const { show, files } = await readPackage(req, mediaDir);
+      const r = store.importShow(show);
+      res.status(r.error ? 400 : 200).json({ ...r, files });
+    } catch (e) { res.status(400).json({ error: e.message }); }
   });
 
   app.get('/api/export', (req, res) => {

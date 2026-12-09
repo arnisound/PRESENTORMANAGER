@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep } from './comp.js';
+import { History, Backups } from './safety.js';
 
 export const uid = (p = '') => p + crypto.randomBytes(5).toString('hex');
 
@@ -65,6 +66,8 @@ function defaultState() {
       renderScale: 2,
       preloadSlides: 2,
       pptAnimations: true,
+      backupEveryMin: 5,
+      backupKeep: 60,
       pptTransitions: true,
       // Bandeau (lower-third)
       lowerThirdPosition: 'left',
@@ -103,6 +106,7 @@ function defaultState() {
     ],
     live: {
       program: null, // { cueId, slide }
+      locked: false, // mode spectacle : préparation verrouillée
       preview: null,
       blackout: false,
       logo: false,
@@ -131,8 +135,19 @@ export class Store {
     this.endedSeen = new Set();
     fs.mkdirSync(path.join(dataDir, 'media'), { recursive: true });
     this.state = defaultState();
+    this.backups = new Backups(dataDir);
+    this.history = new History(this);
     try {
-      const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      let saved;
+      try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) {
+        // show.json absent ou abîmé (coupure pendant l'écriture…) : dernière sauvegarde valide.
+        if (e.code === 'ENOENT') throw e;
+        const b = this.backups.latestValid();
+        try { fs.renameSync(this.file, this.file + '.abime-' + Date.now()); } catch {}
+        if (!b) throw e;
+        saved = b.data;
+        this.recoveredFrom = b.name;
+      }
       const def = defaultState();
       this.state = {
         ...def,
@@ -147,12 +162,18 @@ export class Store {
     // Un média resté "converting" après un crash ne finira jamais.
     for (const m of this.state.media) if (m.status === 'converting') m.status = 'error', m.error = 'Conversion interrompue';
     this._saveTimer = null;
+    // Reprise après arrêt brutal : le direct en cours (clips actifs, diapo) est restauré.
+    const lc = this.state.live.comp;
+    const wasLive = this.state.live.program || Object.keys(lc?.active || {}).length;
+    this.state.recovery = this.recoveredFrom || wasLive ? { at: Date.now(), from: this.recoveredFrom || null, live: !!wasLive } : null;
+    this.history.publish();
   }
 
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
   importShow(data) {
     if (!data || !Array.isArray(data.cues) || !data.settings) return { error: 'fichier de show invalide' };
+    try { this.backups.write(this.state, 'avant-import'); } catch {}
     const def = defaultState();
     const keep = { guestToken: this.state.settings.guestToken, apiToken: this.state.settings.apiToken };
     this.state = {
@@ -163,6 +184,8 @@ export class Store {
       guests: this.state.guests || [], ndi: this.state.ndi, nativeInfo: this.state.nativeInfo,
     };
     this.state.comp = normalizeComp(this.state.comp, this.state.cues);
+    this.history = new History(this);
+    this.history.publish();
     this.emit();
     return { ok: true };
   }
@@ -175,8 +198,11 @@ export class Store {
 
   save() {
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 1));
+    const { history, recovery, ...rest } = this.state;
+    fs.writeFileSync(tmp, JSON.stringify(rest, null, 1));
     fs.renameSync(tmp, this.file);
+    // Sauvegarde horodatée régulière (Préférences → Système et sauvegarde).
+    try { this.backups.maybe(this.state, this.state.settings.backupEveryMin ?? 5, this.state.settings.backupKeep ?? 60); } catch {}
   }
 
   cue(id) { return this.state.cues.find((c) => c.id === id); }
@@ -254,6 +280,18 @@ export class Store {
 
   // --- actions ----------------------------------------------------------
   dispatch(a, role = 'control') {
+    if (role === 'control' && (a?.type === 'undo' || a?.type === 'redo')) return this.history.step(a.type === 'undo' ? -1 : 1);
+    if (a?.type === 'lock.set') {
+      if (role !== 'control') return { error: 'forbidden' };
+      this.state.live.locked = a.value ?? !this.state.live.locked;
+      this.emit();
+      return { ok: true };
+    }
+    if (a?.type === 'recovery.dismiss') { this.state.recovery = null; this.emit(); return { ok: true }; }
+    return this.history.run(a, role, () => this._dispatch(a, role));
+  }
+
+  _dispatch(a, role = 'control') {
     const s = this.state;
     const audienceActions = ['vote', 'qa.ask'];
     const outputActions = ['next', 'prev', 'video.ended', 'blackout.toggle', 'output.report', 'comp.ended'];

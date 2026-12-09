@@ -102,6 +102,14 @@ L'interface fonctionne comme une table de mixage vidéo : une **grille de calque
   - se reconnecte d'elle-même ;
   - aucun appui perdu en cas de coupure ;
   - s'installe sur l'écran d'accueil.
+- **Personnalisation entreprise** : logo et nom de l'entreprise à côté de l'aperçu dans la régie, sur la télécommande, la page de vote et le retour présentateur (*Préférences → Entreprise*).
+- **Fiabilité du spectacle** :
+  - **vérification avant spectacle** (bouton ✓) : médias manquants ou en erreur, clips sans média, sources NDI absentes, écrans non connectés, son coupé, espace disque, sauvegardes, PIN ;
+  - **mode spectacle** (🔒) : la préparation est verrouillée (pas de suppression ni de modification par erreur), le direct reste entièrement jouable (déclenchement, diapos, noir, niveaux) ;
+  - **annuler / rétablir** (Ctrl/⌘+Z, Ctrl/⌘+Maj+Z) sur toute la préparation ;
+  - **sauvegardes horodatées** automatiques (toutes les 5 min si le show a changé) et restauration en un clic ;
+  - **paquet de spectacle** `.presenthor` : show + tous les médias dans un seul fichier, pour changer de machine ou archiver ;
+  - **reprise après plantage** : le direct en cours est restauré au redémarrage, un show abîmé est récupéré depuis la dernière sauvegarde, une sortie qui plante ou se fige se recharge toute seule (app desktop).
 
 ## Démarrer
 
@@ -198,6 +206,7 @@ Autres commandes disponibles : `next`, `prev`, `blackout`, `clear`, `clear-layer
 | ← / PageUp | Diapo précédente |
 | B | Écran noir |
 | Suppr | Retirer le clip sélectionné de sa case |
+| Ctrl/⌘+Z · Ctrl/⌘+Maj+Z | Annuler · rétablir |
 | Ctrl+Alt+F (⌘+Alt+F) | Sortir toutes les sorties du plein écran |
 
 ## Architecture
@@ -207,6 +216,7 @@ server/        Serveur Node (Express + WebSocket) : état du show, médias, conv
   store.js     État du show, actions, sondages, Q&R
   comp.js      Composition : calques × colonnes, déclenchement, lecture, télécommande
   media.js     Import, conversion PowerPoint→PDF, extraction des notes et des vidéos
+  safety.js    Annuler / rétablir, mode spectacle, sauvegardes, paquet .presenthor, vérification
   pptx-anim.js Animations au clic : chronologie du .pptx, copie « une page par clic », transitions
   ndi.js       Découverte des sources NDI
 public/
