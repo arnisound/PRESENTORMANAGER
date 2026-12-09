@@ -381,6 +381,12 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
       }
       // Mesures de performance envoyées par les écrans (images/s, images perdues, mémoire).
       if (msg.t === 'perf' && role !== 'audience') { client.perf = { ...msg.perf, at: Date.now() }; return; }
+      // Vumètres : niveaux d'une sortie son relayés tels quels vers les régies.
+      if (msg.t === 'levels' && role === 'output') {
+        const out = JSON.stringify({ t: 'levels', out: msg.out, l: msg.l, m: msg.m });
+        for (const c of clients) if (c.role === 'control' && c.ws.readyState === 1 && c.ws.bufferedAmount < 256 * 1024) c.ws.send(out);
+        return;
+      }
       if (role === 'guest' && msg.t === 'guest.name') { client.name = String(msg.name || 'Invité').slice(0, 40); syncGuests(); store.emit('guests'); return; }
       if (role === 'guest' && msg.t === 'action') return; // un invité ne pilote rien
       if (msg.t === 'action' && msg.action) {

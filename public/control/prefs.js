@@ -85,6 +85,7 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
         + row('Fin des vidéos importées', sel('defaultLoopMode', [['loop', 'Boucle'], ['once', 'Une fois (reste sur la fin)'], ['next', 'Puis clip suivant du calque'], ['clear', 'Une fois puis vider le calque']]))
         + row('Lancer les vidéos dès le déclenchement', chk('defaultAutoplay'))
         + row('Son général (dB)', `<span class="row"><input type="range" min="-60" max="12" step="0.5" data-pref="masterGainDb" value="${s.masterGainDb ?? 0}" style="width:160px"><output>${(s.masterGainDb ?? 0) > 0 ? '+' : ''}${s.masterGainDb ?? 0} dB</output></span>`, 'Niveau de tous les calques sur les sorties audio : 0 dB = niveau d\'origine, −60 = coupé, jusqu\'à +12 dB. Aussi réglable en haut de la régie.');
+        + row('Vumètres', chk('meters'), 'Niveaux mesurés sur la sortie qui diffuse le son, affichés sous chaque calque et à côté du son général.')
     } else if (section === 'regie') {
       h = row('Taille des vignettes de la grille', sel('cellSize', [[96, 'Petites'], [132, 'Moyennes'], [168, 'Grandes'], [210, 'Très grandes']]))
         + row('Demander confirmation avant suppression', chk('confirmDelete'))

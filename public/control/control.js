@@ -50,7 +50,7 @@ let info = { lan: [] };
 let outState = {};
 let voteUrl = '';
 
-const client = new Client({ role: 'control', onPerf: (p) => renderPerf(p), onState, onStatus: (s) => { $('#conn').classList.toggle('on', s === 'online'); $('#conn').textContent = s === 'online' ? '● En ligne' : '● Hors ligne'; } });
+const client = new Client({ role: 'control', onLevels: (m) => renderLevels(m), onPerf: (p) => renderPerf(p), onState, onStatus: (s) => { $('#conn').classList.toggle('on', s === 'online'); $('#conn').textContent = s === 'online' ? '● En ligne' : '● Hors ligne'; } });
 const send = async (action) => {
   const r = await client.send(action);
   if (r?.error) toast(r.error);
@@ -313,6 +313,7 @@ function renderGrid() {
         <button class="lbtn b${l.bypass ? ' on' : ''}" data-lact="bypass" title="Masquer (bypass)">B</button>
         <button class="lbtn s${l.solo ? ' on' : ''}" data-lact="solo" title="Solo">S</button></div>
       <div class="lrow"><input type="range" min="0" max="1" step="0.01" value="${l.opacity}" data-lop="opacity" title="Opacité du calque"></div>
+      <div class="vu" data-vu="${l.id}" title="Niveau sonore du calque"><i></i><b></b></div>
       <div class="lrow"><select data-lop="blend" title="Mode de fusion">${sel_(BLENDS, l.blend)}</select></div></div>`;
     l.clips.forEach((cid, i) => {
       const cue = cid ? cueById(cid) : null;
@@ -782,6 +783,30 @@ function tabPtz() {
   return `<div class="ptz-cams">${cams.map((x) => `<button class="btn sm${x.id === ptzSel ? ' primary' : ''}${live.includes(x.id) ? ' live' : ''}" data-ptz-pick="${x.id}" title="${live.includes(x.id) ? 'À l\'antenne' : ''}">${live.includes(x.id) ? '● ' : ''}${esc(x.name || x.source?.name || 'Caméra')}</button>`).join('')}</div>
     ${ptzPadHtml(c, true)}`;
 }
+
+// ------------------------------------------------------------------ vumètres
+// Échelle de console : −60 dB à gauche, 0 dB aux 7/8, +6 dB à droite ; crête maintenue 1,5 s.
+const vuPos = (db) => Math.max(0, Math.min(1, db <= -60 ? 0 : db < 0 ? ((db + 60) / 60) * 0.875 : 0.875 + (db / 6) * 0.125));
+const vuHold = new Map();
+let vuLast = 0;
+function setVu(el, db) {
+  if (!el) return;
+  const now = performance.now();
+  const k = el.dataset.vu || el.id;
+  const h = vuHold.get(k);
+  const hold = !h || db >= h.db || now - h.at > 1500 ? { db, at: now } : h;
+  vuHold.set(k, hold);
+  el.firstElementChild.style.clipPath = `inset(0 ${(1 - vuPos(db)) * 100}% 0 0)`;
+  el.lastElementChild.style.left = vuPos(hold.db) * 100 + '%';
+  el.classList.toggle('clip', hold.db > -0.5);
+}
+function renderLevels(m) {
+  vuLast = performance.now();
+  for (const el of document.querySelectorAll('[data-vu]')) setVu(el, m.l?.[el.dataset.vu] ?? -90);
+  setVu(document.getElementById('vu-master'), m.m ?? -90);
+}
+// Plus de niveaux reçus (aucune sortie son ouverte) : vumètres à zéro.
+setInterval(() => { if (vuLast && performance.now() - vuLast > 600) { vuLast = 0; renderLevels({ l: {}, m: -90 }); } }, 500);
 
 // ------------------------------------------------------------------ moniteur de performance
 let lastPerf = null;

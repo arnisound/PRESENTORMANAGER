@@ -22,7 +22,7 @@
     <button class="btn sm" data-act="deck-next" title="Diapo suivante (→ / PageDown / télécommande)">▶</button>
   </div>
   <label class="master" title="Opacité générale de la composition"><span>Master</span> <input type="range" id="master" min="0" max="1" step="0.01"></label>
-  <span class="master sound" title="Son général de toutes les sorties (double-clic : 0 dB)"><button class="btn sm" id="mute" title="Couper / rétablir tout le son">🔊</button><input type="range" id="master-db" min="-60" max="12" step="0.5"><output id="master-db-val">0 dB</output></span>
+  <span class="master sound" title="Son général de toutes les sorties (double-clic : 0 dB)"><button class="btn sm" id="mute" title="Couper / rétablir tout le son">🔊</button><input type="range" id="master-db" min="-60" max="12" step="0.5"><output id="master-db-val">0 dB</output><span class="vu vu-master" id="vu-master" title="Niveau de sortie (crête)"><i></i><b></b></span></span>
   <button class="btn go-btn" id="go-btn" hidden title="GO : joue l'étape en attente du conducteur (barre espace)"><b>GO</b><small id="go-next"></small></button>
   <span class="hist"><button class="btn sm" id="undo" title="Annuler (Ctrl/⌘+Z)">↶</button><button class="btn sm" id="redo" title="Rétablir (Ctrl/⌘+Maj+Z)">↷</button></span>
   <button class="btn" id="check-btn" title="Vérification avant spectacle">✓<span class="lbl"> Vérifier</span></button>

@@ -1267,7 +1267,8 @@ export const dbToGain = (db) => (db <= -60 ? 0 : Math.pow(10, db / 20));
 export function setGain(el, g) {
   if (!el) return;
   g = Math.max(0, Math.min(4, Number.isFinite(g) ? g : 1));
-  if (!el._gain && g <= 1) { if (el.volume !== g) el.volume = g; return; }
+  // Vumètres actifs (sortie qui diffuse le son) : tout passe par le graphe audio pour être mesuré.
+  if (!el._gain && g <= 1 && !window.__ptMeters) { if (el.volume !== g) el.volume = g; return; }
   if (!el._gain) {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -1275,7 +1276,10 @@ export function setGain(el, g) {
       const src = el.srcObject ? ctx.createMediaStreamSource(el.srcObject) : ctx.createMediaElementSource(el);
       const gain = ctx.createGain();
       src.connect(gain).connect(ctx.destination);
-      el._ctx = ctx; el._gain = gain;
+      const an = ctx.createAnalyser();
+      an.fftSize = 1024;
+      gain.connect(an);
+      el._ctx = ctx; el._gain = gain; el._an = an;
       if (el.srcObject) el.volume = 0; // flux en direct : le son passe par le graphe
       const resume = () => { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); };
       resume(); el.addEventListener('play', resume);
@@ -1297,4 +1301,15 @@ async function resolveSink(sink) {
   const list = await audioOutputs();
   const d = list.find((x) => x.deviceId === sink.id) || list.find((x) => sink.label && x.label === sink.label);
   return d ? d.deviceId : '';
+}
+
+// Niveau crête (dBFS) d'un élément audio/vidéo passé par le graphe (vumètres).
+const meterBuf = new Float32Array(1024);
+export function peakDb(el) {
+  const an = el?._an;
+  if (!an || el.paused || el.muted) return -90;
+  an.getFloatTimeDomainData(meterBuf);
+  let p = 0;
+  for (let i = 0; i < meterBuf.length; i++) { const v = Math.abs(meterBuf[i]); if (v > p) p = v; }
+  return p > 0 ? Math.max(-90, 20 * Math.log10(p)) : -90;
 }

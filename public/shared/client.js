@@ -9,8 +9,8 @@ export function getPin() {
 function setPin(p) { try { localStorage.setItem(PIN_KEY, p); } catch {} }
 
 export class Client {
-  constructor({ role, output = null, onState, onPublic, onStatus, onRtc, onPerf, query = {} } = {}) {
-    Object.assign(this, { role, output, onState, onPublic, onStatus, onRtc, onPerf, query });
+  constructor({ role, output = null, onState, onPublic, onStatus, onRtc, onPerf, onLevels, query = {} } = {}) {
+    Object.assign(this, { role, output, onState, onPublic, onStatus, onRtc, onPerf, onLevels, query });
     this.rtcHandlers = new Set();
     this.offset = 0; // horloge serveur - horloge locale
     this.bestRtt = Infinity;
@@ -87,6 +87,8 @@ export class Client {
     } else if (m.t === 'state') {
       this.state = m.state;
       this.onState?.(m.state);
+    } else if (m.t === 'levels') {
+      this.onLevels?.(m);
     } else if (m.t === 'perf') {
       this.onPerf?.(m.perf);
     } else if (m.t === 'public') {

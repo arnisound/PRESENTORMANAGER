@@ -1,7 +1,7 @@
 // Page de sortie vidéo : une instance par écran physique (grand écran, retour
 // présentateur, écrans périphériques, multiview régie…).
 import { brandFor, brandHtml, startPerfReport, Client, bindClicker, esc, fmtTime, timerValue, timerVisible } from '/shared/client.js';
-import { Stage, describe, notesFor, stepFrom } from '/shared/renderer.js';
+import { Stage, describe, notesFor, stepFrom, peakDb } from '/shared/renderer.js';
 import { quadMatrix, quadOk, blendMask, masksImages, meshActive, meshMap, testPatternSvg, DEFAULT_CORNERS } from '/shared/mapping.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 
@@ -28,6 +28,28 @@ const client = new Client({
 });
 if (!previewMode) { bindClicker(client); startPerfReport(client); }
 
+// Vumètres : la sortie qui diffuse le son mesure chaque calque (10 fois par seconde)
+// et envoie les niveaux à la régie.
+let meterTimer = null;
+function syncMeters(on) {
+  if (!!meterTimer === on) return;
+  window.__ptMeters = on;
+  if (!on) { clearInterval(meterTimer); meterTimer = null; return; }
+  meterTimer = setInterval(() => {
+    const l = {};
+    let master = -90;
+    for (const el of document.querySelectorAll('.comp-layer[data-layer-id]')) {
+      let p = -90;
+      for (const m of el.querySelectorAll('video, audio')) p = Math.max(p, peakDb(m));
+      const id = el.dataset.layerId;
+      l[id] = Math.max(l[id] ?? -90, p);
+      master = Math.max(master, p);
+    }
+    for (const m of document.querySelectorAll('.stage > .stage-layers > .layer video, .stage > .stage-layers > .layer audio')) if (!m.closest('.comp-layer')) master = Math.max(master, peakDb(m));
+    client.raw({ t: 'levels', out: outputId, l, m: Math.round(master * 10) / 10 });
+  }, 100);
+}
+
 function render(state) {
   const st = state.settings;
   document.documentElement.style.setProperty('--accent', st.accent);
@@ -40,6 +62,7 @@ function render(state) {
   document.title = out.name + ' — PresenThor';
   const mapped = !!(out.mapping && out.zones?.length);
   const source = mapped ? 'mapping' : out.source;
+  syncMeters(!!out.audio && !previewMode && st.meters !== false);
   if (!view || view.source !== source || view.audio !== !!out.audio) {
     app.innerHTML = '';
     view = mapped ? mappingView(baseOpts(out)) : createView(source, out);

@@ -424,3 +424,12 @@ body.locked [data-act="add-layer"], body.locked [data-act="add-col"] { opacity: 
 .lt-prev.on { border-color: var(--accent, #c48626); }
 .stage-mini { position: relative; display: block; width: 100%; height: 100%; container-type: size; text-align: left; }
 .stage-mini .lt-body > span { display: block; }
+
+/* Vumètres */
+.vu { position: relative; height: 5px; border-radius: 3px; background: #1b1b1f; overflow: hidden; margin: 2px 0 0; }
+.vu > i { position: absolute; inset: 0; clip-path: inset(0 100% 0 0); transition: clip-path 80ms linear;
+  background: linear-gradient(90deg, #16a34a 0%, #22c55e 70%, #eab308 84%, #f97316 90%, #dc2626 100%); background-size: 100% 100%; }
+.vu > b { position: absolute; top: 0; bottom: 0; width: 2px; left: 0; background: #e5e7eb; opacity: .8; }
+.vu.clip > b { background: #ef4444; opacity: 1; }
+.vu-master { width: 54px; height: 8px; margin: 0 0 0 4px; }
+@media (max-width: 1500px) { .vu-master { width: 36px; } }

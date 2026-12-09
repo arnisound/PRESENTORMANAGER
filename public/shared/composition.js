@@ -47,6 +47,7 @@ export class CompositionView {
       if (!L) {
         const el = document.createElement('div');
         el.className = 'comp-layer';
+        el.dataset.layerId = layer.id;
         this.layersEl.append(el);
         const id = layer.id;
         const cur = () => this.state.comp.layers.find((x) => x.id === id) || layer;
