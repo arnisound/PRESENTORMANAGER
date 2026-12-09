@@ -23,7 +23,7 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
   root.className = 'modal';
   root.innerHTML = `<div class="modal-box prefs">
     <header class="modal-head"><b>Préférences</b><span class="hint">Enregistrées automatiquement</span><div class="spacer"></div><button class="btn primary" data-close>Fermer</button></header>
-    <div class="prefs-body"><nav class="prefs-nav">${SECTIONS.map(([k, l]) => `<button data-sec="${k}">${l}</button>`).join('')}</nav><div class="prefs-main"></div></div></div>`;
+    <div class="prefs-body"><nav class="prefs-nav">${SECTIONS.filter(([k]) => k !== 'license' || (getState().license?.status || 'off') !== 'off').map(([k, l]) => `<button data-sec="${k}">${l}</button>`).join('')}</nav><div class="prefs-main"></div></div></div>`;
   document.body.append(root);
   const main = root.querySelector('.prefs-main');
   let audioInputs = null;
