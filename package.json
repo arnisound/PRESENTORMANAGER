@@ -43,7 +43,8 @@
       "server/**",
       "public/**",
       "package.json",
-      "node_modules/**"
+      "node_modules/**",
+      "!node_modules/@napolab/texture-bridge-darwin-*/**"
     ],
     "mac": {
       "category": "public.app-category.video",
@@ -89,7 +90,8 @@
         "repo": "PRESENTORMANAGER",
         "releaseType": "release"
       }
-    ]
+    ],
+    "afterPack": "scripts/after-pack.cjs"
   },
   "optionalDependencies": {
     "@napolab/texture-bridge": "^0.18.1",
