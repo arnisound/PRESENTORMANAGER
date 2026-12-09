@@ -86,6 +86,9 @@ function defaultState() {
       lowerThirdPosition: 'left',
       lowerThirdStyle: 'dark',
       lowerThirdLogo: false,
+      lowerThirdAutoHide: 0, // secondes avant de retirer le bandeau tout seul (0 = jamais)
+      fadeAll: false, // fondu général : même fondu pour tous les calques
+      fadeAllMs: 500,
       // Public / présentateur
       voteChange: true,
       voteResultsDefault: true,
@@ -136,6 +139,7 @@ function defaultState() {
     },
     comp: defaultComp(), // grille calques × colonnes
     runlist: [], // conducteur façon QLab : étapes déclenchées par GO
+    lowerThirds: [], // bandeaux préparés : { id, text, sub, style, position }
     timer: { mode: 'down', duration: 20 * 60 * 1000, running: false, startedAt: 0, elapsed: 0 },
     message: null, // { text, at } message au présentateur
     polls: [],
@@ -144,6 +148,20 @@ function defaultState() {
     activePollId: null, // sondage ouvert côté public
   };
 }
+
+const LT_STYLES = ['', 'dark', 'news', 'minimal', 'glass', 'card', 'band', 'neon', 'accent', 'light'];
+const LT_POS = ['', 'left', 'center', 'right'];
+function cleanLt(x, keep = false) {
+  if (!x || typeof x !== 'object') return null;
+  return {
+    id: keep && x.id ? x.id : uid('lt_'),
+    text: String(x.text ?? '').slice(0, 200),
+    sub: String(x.sub ?? '').slice(0, 300),
+    style: LT_STYLES.includes(x.style) ? x.style : '',
+    position: LT_POS.includes(x.position) ? x.position : '',
+  };
+}
+const ltOverlay = (it) => ({ id: it.id, text: it.text, sub: it.sub, ...(it.style ? { style: it.style } : {}), ...(it.position ? { position: it.position } : {}) });
 
 export class Store {
   constructor(dataDir) {
@@ -187,6 +205,21 @@ export class Store {
     this.license = new License(dataDir);
     this.state.license = this.license.status();
     this.history.publish();
+  }
+
+  // Bandeau à l'antenne ; retiré tout seul après la durée réglée (Préférences → Bandeau).
+  setOverlay(o, keepTimer = false) {
+    const s = this.state;
+    s.live.overlay = o;
+    if (o?.id) s.live.lastLt = o.id;
+    if (keepTimer) return;
+    clearTimeout(this.ltTimer);
+    const sec = +s.settings.lowerThirdAutoHide || 0;
+    if (o && sec > 0) {
+      this.ltTimer = setTimeout(() => {
+        if (s.live.overlay === o) { s.live.overlay = null; this.emit(); }
+      }, sec * 1000);
+    }
   }
 
   refreshLicense() {
@@ -503,7 +536,46 @@ export class Store {
         break;
       }
       case 'overlay.set':
-        s.live.overlay = a.overlay && a.overlay.text ? { text: a.overlay.text, sub: a.overlay.sub || '' } : null;
+        this.setOverlay(a.overlay && a.overlay.text ? { text: String(a.overlay.text), sub: String(a.overlay.sub || '') } : null);
+        break;
+      // Bandeaux préparés (liste d'intervenants)
+      case 'lt.add': {
+        const items = (Array.isArray(a.items) ? a.items : [a.item || {}]).map(cleanLt).filter(Boolean);
+        if (a.replace) s.lowerThirds = [];
+        const at = Number.isInteger(a.index) ? Math.max(0, Math.min(s.lowerThirds.length, a.index)) : s.lowerThirds.length;
+        s.lowerThirds.splice(at, 0, ...items);
+        this.emit();
+        return { ok: true, ids: items.map((x) => x.id) };
+      }
+      case 'lt.update': {
+        const it = s.lowerThirds.find((x) => x.id === a.id);
+        if (!it) return { error: 'bandeau introuvable' };
+        const c = cleanLt({ ...it, ...(a.patch || {}), id: it.id }, true);
+        Object.assign(it, c);
+        if (s.live.overlay?.id === it.id) this.setOverlay(ltOverlay(it), true);
+        break;
+      }
+      case 'lt.remove':
+        s.lowerThirds = s.lowerThirds.filter((x) => x.id !== a.id);
+        break;
+      case 'lt.move': {
+        const i = s.lowerThirds.findIndex((x) => x.id === a.id);
+        if (i < 0) return { error: 'bandeau introuvable' };
+        const [it] = s.lowerThirds.splice(i, 1);
+        s.lowerThirds.splice(Math.max(0, Math.min(s.lowerThirds.length, a.to)), 0, it);
+        break;
+      }
+      case 'lt.show': {
+        const list = s.lowerThirds;
+        if (!list.length) return { error: 'aucun bandeau préparé' };
+        const cur = list.findIndex((x) => x.id === (s.live.overlay?.id || s.live.lastLt));
+        let i = a.id ? list.findIndex((x) => x.id === a.id) : Number.isInteger(a.index) ? a.index : a.step ? cur + a.step : cur;
+        if (a.step && cur < 0) i = a.step > 0 ? 0 : list.length - 1;
+        if (i < 0 || i >= list.length) return { error: 'fin de la liste des bandeaux' };
+        if (a.toggle && s.live.overlay?.id === list[i].id) this.setOverlay(null);
+        else this.setOverlay(ltOverlay(list[i]));
+        break;
+      }
         break;
 
       // lecture vidéo/audio (synchronisée sur l'horloge serveur)

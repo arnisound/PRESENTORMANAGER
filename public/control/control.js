@@ -8,6 +8,7 @@ import { openMappingEditor } from '/control/mapping-editor.js';
 import { bindPtz, ptzSettingsHtml, ptzPadHtml, ptzCapable, isPtzCue } from '/control/ptz-pad.js';
 import { openCheck, openBackups } from './safety-ui.js';
 import { runTabHtml, bindRun } from './run-ui.js';
+import { ltTabHtml, bindLt } from './lt-ui.js';
 import { startExtControl, fmtTc } from './ext-control.js';
 import { openPrefs } from '/control/prefs.js';
 import { guestStream, setReturnTracks } from '/shared/rtc.js';
@@ -34,7 +35,7 @@ const LOOP_MODES = [['loop', 'Boucle'], ['once', 'Une fois (reste sur la fin)'],
 
 // Fenêtre détachée (« ?panel=public » ou « ?panel=live ») : un seul panneau, plein écran.
 const PANEL = new URLSearchParams(location.search).get('panel');
-const PANEL_NAMES = { run: 'Conducteur', ptz: 'Caméras PTZ', public: 'Public et visio', live: 'Direct', outputs: 'Sorties', media: 'Médias', sources: 'Sources', fx: 'Effets', settings: 'Infos' };
+const PANEL_NAMES = { run: 'Conducteur', lt: 'Bandeaux', ptz: 'Caméras PTZ', public: 'Public et visio', live: 'Direct', outputs: 'Sorties', media: 'Médias', sources: 'Sources', fx: 'Effets', settings: 'Infos' };
 if (PANEL) { document.body.classList.add('panel-mode'); document.title = (PANEL_NAMES[PANEL] || PANEL) + ' — PresenThor'; }
 // Coordination entre la régie et ses fenêtres détachées (retour visio).
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('presenthor-regie') : null;
@@ -646,7 +647,7 @@ function renderBrowser(force = false) {
   for (const b of $('#br-tabs').children) b.classList.toggle('active', b.dataset.btab === btab);
   $('#popout').title = `Ouvrir « ${PANEL_NAMES[btab] || btab} » dans une fenêtre séparée (autre écran, plein écran…)`;
   const el = $('#browser');
-  const html = { media: tabMedia, sources: tabSources, fx: tabFx, outputs: tabOutputs, public: tabPublic, live: tabLive, settings: tabSettings, ptz: tabPtz, run: () => runTabHtml(S, runCtl.openId()) }[btab]();
+  const html = { media: tabMedia, sources: tabSources, fx: tabFx, outputs: tabOutputs, public: tabPublic, live: tabLive, settings: tabSettings, ptz: tabPtz, run: () => runTabHtml(S, runCtl.openId()), lt: () => ltTabHtml(S, ltCtl.ui) }[btab]();
   patch(el, html, force && !isEditing(el));
   if (btab === 'public' || btab === 'settings') fillQr(el);
   if (btab === 'public') attachGuestPreviews();
@@ -727,7 +728,7 @@ function tabLive() {
     <div class="box"><b>Bandeau (lower-third)</b>
       <input id="lt-text" placeholder="Nom de l'intervenant" value="${esc(o?.text || '')}">
       <input id="lt-sub" placeholder="Fonction / société" value="${esc(o?.sub || '')}">
-      <div class="row"><button class="btn primary" data-act="lt-show">Afficher</button><button class="btn" data-act="lt-hide"${o ? '' : ' disabled'}>Masquer</button></div></div>
+      <div class="row"><button class="btn primary" data-act="lt-show">Afficher</button><button class="btn" data-act="lt-hide"${o ? '' : ' disabled'}>Masquer</button><button class="btn sm" data-act="lt-save" title="Ajouter ce bandeau à la liste préparée (onglet Bandeaux)">＋ À la liste</button></div></div>
     <div class="box"><b>Chronomètre présentateur</b>
       <div class="grid2">${field('Mode', `<select id="timer-mode">${sel_([['down', 'Compte à rebours'], ['up', 'Chronomètre']], t.mode)}</select>`)}
       ${field('Durée (min)', `<input id="timer-min" type="number" min="0" step="1" value="${Math.round(t.duration / 60000)}">`)}</div>
@@ -1008,6 +1009,7 @@ document.addEventListener('click', async (e) => {
     'msg-clear': () => { $('#msg-text').value = ''; send({ type: 'message.send', text: '' }); },
     'lt-show': () => send({ type: 'overlay.set', overlay: { text: $('#lt-text').value, sub: $('#lt-sub').value } }),
     'lt-hide': () => send({ type: 'overlay.set', overlay: null }),
+    'lt-save': () => { const text = $('#lt-text').value.trim(); if (!text) return toast('Saisissez au moins un nom'); send({ type: 'lt.add', item: { text, sub: $('#lt-sub').value } }).then(() => toast('Ajouté à la liste des bandeaux')); },
     'timer-apply': () => send({ type: 'timer.set', mode: $('#timer-mode').value, duration: Number($('#timer-min').value) * 60000 }),
     'timer-preset': () => send({ type: 'timer.set', mode: 'down', duration: Number(b.dataset.min) * 60000 }),
     'poll-create': async () => {
@@ -1231,6 +1233,7 @@ $('#lock-btn').onclick = () => {
 };
 // Conducteur : GO dans le bandeau, barre espace.
 const runCtl = bindRun($('#browser'), { send, getState: () => S, rerender: () => renderBrowser(true) });
+const ltCtl = bindLt($('#browser'), { send, getState: () => S, rerender: () => renderBrowser(true), toast });
 $('#go-btn').onclick = () => send({ type: 'run.go' });
 document.addEventListener('keydown', (e) => {
   if (e.key !== ' ' || !S?.runlist?.length) return;
@@ -1310,6 +1313,7 @@ setInterval(() => { if (S?.live?.rec?.on || S?.live?.stream?.on) renderRec(); },
 
 function renderSafety() {
   renderRec();
+  renderFade();
   const h = S.history || {};
   $('#undo').disabled = !h.undo || S.live.locked; $('#undo').title = h.undo ? `Annuler : ${h.undoLabel} (Ctrl/⌘+Z)` : 'Rien à annuler';
   $('#redo').disabled = !h.redo || S.live.locked; $('#redo').title = h.redo ? `Rétablir : ${h.redoLabel} (Ctrl/⌘+Maj+Z)` : 'Rien à rétablir';
@@ -1326,6 +1330,18 @@ function renderSafety() {
 }
 $('#show-name').addEventListener('change', (e) => send({ type: 'show.rename', name: e.target.value }));
 $('#blackout').onclick = () => send({ type: 'blackout.toggle' });
+// Fondu général : bouton marche/arrêt + durée (aussi touche F).
+$('#fade-btn').onclick = () => send({ type: 'settings.update', patch: { fadeAll: !S.settings.fadeAll } });
+$('#fade-ms').onchange = (e) => { send({ type: 'settings.update', patch: { fadeAllMs: +e.target.value, fadeAll: true } }); e.target.blur(); };
+function renderFade() {
+  const st = S.settings;
+  $('#fade-btn').classList.toggle('on', !!st.fadeAll);
+  $('#fade-ctl').classList.toggle('on', !!st.fadeAll);
+  const sel = $('#fade-ms');
+  const v = String(+st.fadeAllMs || 0);
+  if (![...sel.options].some((o) => o.value === v)) sel.add(new Option((+v / 1000).toLocaleString() + ' s', v));
+  if (document.activeElement !== sel) sel.value = v;
+}
 $('#clear-all').onclick = () => send({ type: 'comp.clear' });
 $('#master').oninput = (e) => sendBound('comp:master', Number(e.target.value));
 $('#master').onchange = (e) => e.target.blur();
@@ -1510,6 +1526,10 @@ window.addEventListener('keydown', (e) => {
     if (i < S.comp.columns.length) send({ type: 'comp.column.trigger', col: i });
   }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel && selCue()) { e.preventDefault(); send({ type: 'comp.cell.set', ...sel, cueId: null }); }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'f' || e.key === 'F')) send({ type: 'settings.update', patch: { fadeAll: !S.settings.fadeAll } });
+  // Bandeaux préparés : L = suivant, Maj+L = précédent, K = retirer.
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'l' || e.key === 'L')) send({ type: 'lt.show', step: e.shiftKey ? -1 : 1 }).then((r) => r?.error && toast(r.error));
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'k' || e.key === 'K')) send({ type: 'overlay.set', overlay: null });
 });
 
 // ------------------------------------------------------------------ visio : invités et retour

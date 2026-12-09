@@ -59,8 +59,9 @@ export class CompositionView {
             transparent: true,
             clipStyle: true,
             compLayer: id,
-            transitionMs: () => cur().transitionMs || 0,
-            transitionSpec: () => cur().transition,
+            // Fondu général (bandeau de la régie) : même fondu pour tous les calques.
+            transitionMs: () => (this.state.settings?.fadeAll ? +this.state.settings.fadeAllMs || 0 : cur().transitionMs || 0),
+            transitionSpec: () => (this.state.settings?.fadeAll ? { ...(cur().transition || {}), type: 'fade', curve: 'ease-in-out' } : cur().transition),
             volumeFor: () => clipGain(cur()) * masterGain(this.state.settings),
             playbackFor: () => lc().pb?.[id] || null,
             slideAtFor: (cueId) => lc().slideAt?.[cueId],
@@ -89,6 +90,9 @@ export class CompositionView {
     const have = [...this.layersEl.children];
     if (want.some((el, i) => have[i] !== el)) want.forEach((el, i) => { if (this.layersEl.children[i] !== el) this.layersEl.insertBefore(el, this.layersEl.children[i] || null); });
     if (this.overlay) this.overlay.update(state, { key: 'none', type: 'black' }, state.live.overlay, state.live.blackout ? null : state.live.overlayScenes);
+    const st = state.settings || {};
+    const bms = st.fadeAll ? Math.max(0, +st.fadeAllMs || 0) : 350;
+    if (this.black.dataset.ms !== String(bms)) { this.black.dataset.ms = bms; this.black.style.transitionDuration = bms + 'ms'; }
     this.black.classList.toggle('on', !!state.live.blackout && !this.opts.only);
   }
 

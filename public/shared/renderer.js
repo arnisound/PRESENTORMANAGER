@@ -332,7 +332,7 @@ export class Stage {
     const st = this.state?.settings || {};
     // Modèle de bandeau, logo de l'entreprise en option, animation d'entrée et de sortie.
     const logoM = st.lowerThirdLogo && this.state?.media?.find((m) => m.id === st.companyLogoMediaId);
-    const html = o ? `<div class="lower-third lt-${esc(st.lowerThirdPosition || 'left')} lt-${esc(st.lowerThirdStyle || 'dark')}${logoM ? ' lt-has-logo' : ''}">${logoM ? `<img class="lt-logo" src="/media/${esc(logoM.file)}" alt="">` : ''}<div class="lt-body" translate="no"><div class="lt-text">${esc(o.text)}</div>${o.sub ? `<div class="lt-sub">${esc(o.sub)}</div>` : ''}</div></div>` : '';
+    const html = o ? `<div class="lower-third lt-${esc(o?.position || st.lowerThirdPosition || 'left')} lt-${esc(o?.style || st.lowerThirdStyle || 'dark')}${logoM ? ' lt-has-logo' : ''}">${logoM ? `<img class="lt-logo" src="/media/${esc(logoM.file)}" alt="">` : ''}<div class="lt-body" translate="no"><div class="lt-text">${esc(o.text)}</div>${o.sub ? `<div class="lt-sub">${esc(o.sub)}</div>` : ''}</div></div>` : '';
     if (this.overlayEl.dataset.html === html) return;
     const prev = this.overlayEl.querySelector('.lower-third:not(.lt-out)');
     this.overlayEl.dataset.html = html;

@@ -32,6 +32,7 @@
   <button class="btn rec-btn" id="stream-btn" title="Diffuser le programme en direct (YouTube, Facebook, Vimeo… — Préférences → Enregistrement et streaming)"><i>◉</i><span class="lbl"> LIVE</span><small data-dur></small></button>
   <button class="btn" id="lock-btn" title="Mode spectacle : verrouille la préparation (on peut toujours déclencher les clips)">🔓</button>
   <button class="btn" id="clear-all" title="Vider tous les calques">Tout vider</button>
+  <span class="fade-ctl" id="fade-ctl"><button class="btn" id="fade-btn" title="Fondu général : impose ce fondu à tous les calques (colonnes, clips, vider, noir). Éteint : chaque calque garde sa transition.">⇄<span class="lbl"> Fondu</span></button><select id="fade-ms" title="Durée du fondu général"><option value="0">Cut</option><option value="250">0,25 s</option><option value="500">0,5 s</option><option value="750">0,75 s</option><option value="1000">1 s</option><option value="1500">1,5 s</option><option value="2000">2 s</option><option value="3000">3 s</option><option value="5000">5 s</option></select></span>
   <button class="btn danger" id="blackout" title="Écran noir (B)">NOIR</button>
   <div class="timer-box">
     <span id="timer-display" class="timer-display" title="Cliquer pour régler le chrono">00:00</span>
@@ -87,6 +88,7 @@
         <button data-btab="outputs">Sorties</button>
         <button data-btab="public">Public</button>
         <button data-btab="live">Direct</button>
+        <button data-btab="lt">Bandeaux</button>
         <button data-btab="run">Conducteur</button>
         <button data-btab="ptz">PTZ</button>
         <button data-btab="settings">Infos</button>

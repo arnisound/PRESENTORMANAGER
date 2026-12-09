@@ -655,6 +655,64 @@ Nombre de sauvegardes gardées => Number of backups kept
 Sauvegarde du show => Show backup
 L'export contient la grille, les réglages, les sondages ; les fichiers médias restent dans le dossier de l'app. => The export contains the grid, settings and polls; media files stay in the app folder.
 Exporter (.json) => Export (.json)
+Bandeaux => Lower thirds
+◀ Précédent => ◀ Previous
+Suivant ▶ => Next ▶
+■ Retirer => ■ Remove
+Retirer après => Remove after
+(0 = jamais) => (0 = never)
+Aucun bandeau à l'antenne => No lower third on air
+À l'antenne : => On air:
+Préparez ici les bandeaux du spectacle (noms et fonctions des intervenants). Collez directement un tableau Excel / Google Sheets (colonnes : Nom, Fonction, Modèle, Position) ou importez un fichier CSV. => Prepare the show's lower thirds here (speaker names and titles). Paste an Excel / Google Sheets table directly (columns: Name, Title, Style, Position) or import a CSV file.
+＋ Ligne => ＋ Row
+Coller un tableau… => Paste a table…
+Importer CSV… => Import CSV…
+Exporter CSV => Export CSV
+Tout effacer => Clear all
+Coller un tableau => Paste a table
+Une ligne par intervenant. Colonnes : Nom, Fonction, Modèle (facultatif), Position (facultatif). Copiez les cellules dans Excel ou Google Sheets puis collez ici. => One line per speaker. Columns: Name, Title, Style (optional), Position (optional). Copy the cells in Excel or Google Sheets and paste here.
+Ajouter à la liste => Add to the list
+Remplacer la liste => Replace the list
+Annuler => Cancel
+Fonction / société => Title / company
+Modèle => Style
+Position => Position
+Défaut => Default
+Centre => Center
+Sombre => Dark
+Info TV => TV news
+Minimal => Minimal
+Verre => Glass
+Carte claire => Light card
+Bande => Band
+Couleur d'accent => Accent color
+Afficher ce bandeau => Show this lower third
+Retirer ce bandeau => Remove this lower third
+Monter => Move up
+Descendre => Move down
+Bandeau précédent de la liste => Previous lower third in the list
+Bandeau suivant de la liste => Next lower third in the list
+＋ À la liste => ＋ To the list
+Ajouter ce bandeau à la liste préparée (onglet Bandeaux) => Add this lower third to the prepared list (Lower thirds tab)
+Ajouté à la liste des bandeaux => Added to the lower third list
+Saisissez au moins un nom => Enter at least a name
+Aucune ligne reconnue => No rows recognized
+Effacer toute la liste des bandeaux ? => Clear the whole lower third list?
+aucun bandeau préparé => no prepared lower third
+fin de la liste des bandeaux => end of the lower third list
+Modèle de ce bandeau (Défaut : celui des Préférences) => Style of this lower third (Default: the one in Preferences)
+Position de ce bandeau (Défaut : celle des Préférences) => Position of this lower third (Default: the one in Preferences)
+⇄ Fondu => ⇄ Fade
+Fondu => Fade
+Durée du fondu général => Global fade duration
+Fondu général : impose ce fondu à tous les calques (colonnes, clips, vider, noir). Éteint : chaque calque garde sa transition. => Global fade: applies this fade to all layers (columns, clips, clear, black). Off: each layer keeps its own transition.
+Bandeau préparé n° => Prepared lower third #
+Bandeau préparé suivant => Next prepared lower third
+Bandeau préparé précédent => Previous prepared lower third
+nouveau bandeau => new lower third
+bandeau => lower third
+suppression de bandeau => lower third deleted
+ordre des bandeaux => lower third order
 ajout d'un clip => clip added
 réglage du clip => clip setting
 suppression du clip => clip deleted
@@ -805,5 +863,7 @@ export const EN_PATTERNS = [
   [/^(\d+) \/ (\d+) · clic (\d+)\/(\d+)$/, '$1 / $2 · click $3/$4'],
   [/^Calque (\d+)$/, 'Layer $1'],
   [/^Étape (\d+)$/, 'Cue $1'],
+  [/^(\d+) bandeau\(x\) ajouté\(s\)$/, '$1 lower third(s) added'],
+  [/^Remplacer les (\d+) bandeaux de la liste \?$/, 'Replace the $1 lower thirds in the list?'],
   [/^(.+) — PresenThor$/, (t, m, a) => `${t(a)} — PresenThor`],
 ];

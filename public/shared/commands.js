@@ -6,11 +6,12 @@ export const EXT_ACTIONS = [
   ['layer-clear', 'Vider le calque n°'], ['layer-opacity', 'Opacité du calque n° (fader)'], ['layer-volume', 'Volume du calque n° (fader)'],
   ['master', 'Master image (fader)'], ['volume', 'Son général (fader)'], ['mute', 'Couper le son (bascule)'],
   ['lower-third', 'Bandeau (titre | sous-titre)'], ['lower-third-off', 'Retirer le bandeau'],
+  ['lt-item', 'Bandeau préparé n°'], ['lt-next', 'Bandeau préparé suivant'], ['lt-prev', 'Bandeau préparé précédent'],
   ['timer-start', 'Chrono : démarrer'], ['timer-pause', 'Chrono : pause'], ['timer-reset', 'Chrono : remise à zéro'], ['message', 'Message au présentateur'],
 ];
 const FADERS = new Set(['layer-opacity', 'layer-volume', 'master', 'volume']);
 export const isFader = (act) => FADERS.has(act);
-export const needsArg = (act) => ['column', 'clip', 'layer-clear', 'layer-opacity', 'layer-volume', 'message', 'lower-third'].includes(act);
+export const needsArg = (act) => ['column', 'clip', 'layer-clear', 'layer-opacity', 'layer-volume', 'message', 'lower-third', 'lt-item'].includes(act);
 
 // Action de la régie pour une commande ; v = 0…1 pour un fader.
 export function toAction(state, m, v = 1) {
@@ -40,6 +41,9 @@ export function toAction(state, m, v = 1) {
     case 'message': return { type: 'message.send', text: String(m.arg || '') };
     case 'lower-third': { const [text, sub] = String(m.arg || '').split('|').map((x) => x.trim()); return text ? { type: 'overlay.set', overlay: { text, sub: sub || '' } } : null; }
     case 'lower-third-off': return { type: 'overlay.set', overlay: null };
+    case 'lt-item': return { type: 'lt.show', index: (parseInt(a1, 10) || 1) - 1 };
+    case 'lt-next': return { type: 'lt.show', step: 1 };
+    case 'lt-prev': return { type: 'lt.show', step: -1 };
     default: return null;
   }
 }

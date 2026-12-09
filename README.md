@@ -82,6 +82,8 @@ L'interface fonctionne comme une table de mixage vidéo : une **grille de calque
 - **Public** : sondages en direct (QR code, résultats animés), nuage de mots, questions modérées.
 - **Direct** : message au présentateur, bandeau nom / fonction, écran noir.
 - **Conducteur façon QLab** (onglet *Conducteur*) : liste d'étapes (colonne, clip, diapo, bandeau, noir, son, chrono…) jouées une à une avec le gros bouton **GO** ou la barre espace (Maj+espace : revenir). Une étape peut enchaîner la suivante toute seule après un délai.
+- **Bandeaux préparés** (onglet *Bandeaux*) : la liste des intervenants (nom, fonction, modèle et position propres si besoin) se saisit dans un tableau, se colle directement depuis Excel / Google Sheets ou s'importe en CSV (export aussi). Affichage d'un clic, Suivant / Précédent (touches L et Maj+L, K pour retirer), retrait automatique après N secondes au choix. Aussi au conducteur, en MIDI, OSC (`/presenthor/lt/next`, `/presenthor/lt/3`, `/presenthor/lt/off`) et HTTP (`/api/go/lt/…`).
+- **Fondu général** (bouton ⇄ Fondu dans le bandeau, touche F) : impose un même fondu, de durée réglable (cut à 5 s), à tous les calques et à l'écran noir ; éteint, chaque calque garde sa propre transition.
 - **Bandeaux animés** (*Préférences → Bandeau et habillage*) : six modèles (actualités, minimal, verre, carte, bande, néon) avec aperçu cliquable, logo de l'entreprise, animation d'entrée et de sortie.
 - **Vumètres** : niveau de chaque calque et du master dans la régie, mesurés sur la sortie qui diffuse le son (crête, maintien, zone rouge).
 - **Enregistrement et streaming du programme** (app Mac / PC, *Préférences → Enregistrement et streaming*) : boutons **● REC** et **◉ LIVE** dans le bandeau. L'image et le son de la sortie choisie sont encodés en H.264 + AAC : fichier MP4 (lisible même après un arrêt brutal) et/ou diffusion RTMP vers YouTube, Facebook, Vimeo, Twitch… en même temps. Durée, débit et alertes dans la régie ; reprise automatique après une coupure réseau. La clé de diffusion n'apparaît jamais dans le rapport de diagnostic.
@@ -223,6 +225,8 @@ Autres commandes disponibles : `next`, `prev`, `blackout`, `clear`, `clear-layer
 | Suppr | Retirer le clip sélectionné de sa case |
 | Ctrl/⌘+Z · Ctrl/⌘+Maj+Z | Annuler · rétablir |
 | Espace · Maj+Espace | GO du conducteur · étape précédente |
+| L · Maj+L · K | Bandeau préparé suivant · précédent · retirer |
+| F | Fondu général marche / arrêt |
 | Ctrl+Alt+F (⌘+Alt+F) | Sortir toutes les sorties du plein écran |
 
 ## Architecture

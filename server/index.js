@@ -186,10 +186,15 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     take: () => store.dispatch({ type: 'take' }),
     go: (n) => store.dispatch(n ? { type: 'run.go', index: parseInt(n, 10) - 1 } : { type: 'run.go' }),
     'go-back': () => store.dispatch({ type: 'run.back' }),
+    // Bandeaux préparés : /api/go/lt/3, /api/go/lt/next, /api/go/lt/prev, /api/go/lt/off
+    lt: (n) => (n === 'off' || n === '0' ? store.dispatch({ type: 'overlay.set', overlay: null })
+      : n === 'next' || n == null ? store.dispatch({ type: 'lt.show', step: 1 })
+      : n === 'prev' ? store.dispatch({ type: 'lt.show', step: -1 })
+      : store.dispatch({ type: 'lt.show', index: parseInt(n, 10) - 1 })),
   };
   // OSC : /presenthor/<commande>[/a][/b] + arguments (les arguments complètent l'adresse).
   // Bouton relâché (valeur 0 sur next, colonne, clip…) : ignoré, pour ne pas déclencher deux fois.
-  const PRESS = new Set(['next', 'prev', 'clear', 'column', 'clip', 'clear-layer', 'slide', 'take', 'go', 'go-back']);
+  const PRESS = new Set(['next', 'prev', 'clear', 'column', 'clip', 'clear-layer', 'slide', 'take', 'go', 'go-back', 'lt']);
   const osc = new OscServer({
     log: (m) => console.warn(m),
     handle: (address, args) => {
