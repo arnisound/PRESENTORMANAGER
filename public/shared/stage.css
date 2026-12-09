@@ -113,3 +113,32 @@ blockquote { font-size: 4.6cqw; font-weight: 650; line-height: 1.25; margin: 0; 
 
 /* Animations PowerPoint rejouées : morceaux de diapo animés par-dessus l'image. */
 .slide-box canvas.build-piece { inset: auto; position: absolute; pointer-events: none; will-change: transform, opacity, clip-path; }
+
+/* Modèles de bandeau (Préférences → Bandeau et habillage) */
+.lower-third { display: flex; align-items: center; gap: 1.4cqw; }
+.lt-logo { height: 6cqh; max-width: 12cqw; object-fit: contain; flex: none; }
+.lower-third.lt-out { animation: lt-out .4s ease-in forwards; }
+@keyframes lt-out { to { opacity: 0; transform: translateY(3cqh); } }
+.lower-third.lt-center.lt-out { animation-name: lt-out-c; } @keyframes lt-out-c { to { opacity: 0; transform: translate(-50%, 3cqh); } }
+/* Info TV : nom sur un bloc de couleur, fonction sur un bandeau sombre */
+.lower-third.lt-news { background: none; border: 0; padding: 0; flex-direction: row; gap: 0; animation: lt-wipe .55s cubic-bezier(.2,.8,.2,1); }
+.lt-news .lt-body { display: flex; flex-direction: column; }
+.lt-news .lt-text { background: var(--accent, #c48626); color: #111; padding: 1.2cqh 2.2cqw; }
+.lt-news .lt-sub { background: rgba(2,6,23,.92); color: #fff; opacity: 1; margin: 0; padding: .9cqh 2.2cqw; }
+.lt-news .lt-logo { background: #fff; padding: 1cqh 1cqw; height: 10cqh; }
+@keyframes lt-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+/* Minimal : texte seul, filet de couleur */
+.lower-third.lt-minimal { background: none; border: 0; padding: 0 0 0 1.4cqw; box-shadow: inset .35cqw 0 0 var(--accent, #c48626); text-shadow: 0 .2cqh 1cqh rgba(0,0,0,.8); }
+/* Verre dépoli */
+.lower-third.lt-glass { background: rgba(255,255,255,.14); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid rgba(255,255,255,.3); border-radius: 1.4cqw; }
+/* Carte arrondie claire */
+.lower-third.lt-card { background: #fff; color: #111; border: 0; border-radius: 1.6cqw; box-shadow: 0 1cqh 4cqh rgba(0,0,0,.35); padding: 1.8cqh 2.6cqw; }
+.lt-card .lt-sub { color: var(--accent, #c48626); opacity: 1; font-weight: 600; }
+/* Bande pleine largeur */
+.lower-third.lt-band { left: 0 !important; right: 0 !important; max-width: none; transform: none !important; border: 0; border-top: .4cqh solid var(--accent, #c48626); background: rgba(2,6,23,.9); padding: 1.6cqh 5cqw; animation: lt-rise .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes lt-rise { from { transform: translateY(100%); } }
+.lower-third.lt-band.lt-out { animation-name: lt-out; }
+/* Néon */
+.lower-third.lt-neon { background: rgba(0,0,0,.7); border: .25cqw solid var(--accent, #c48626); border-radius: .8cqw; box-shadow: 0 0 2cqw var(--accent, #c48626), inset 0 0 1cqw var(--accent, #c48626); }
+.lt-neon .lt-text { text-shadow: 0 0 1.2cqw var(--accent, #c48626); }
+.lower-third.lt-right { flex-direction: row-reverse; }

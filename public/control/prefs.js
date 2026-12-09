@@ -104,7 +104,9 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     } else if (section === 'lt') {
       h = row('Couleur d\'accent', color('accent'), 'Barres de sondage, bandeau, QR code…')
         + row('Position du bandeau (lower-third)', sel('lowerThirdPosition', [['left', 'En bas à gauche'], ['center', 'En bas au centre'], ['right', 'En bas à droite']]))
-        + row('Style du bandeau', sel('lowerThirdStyle', [['dark', 'Sombre'], ['accent', 'Couleur d\'accent'], ['light', 'Clair']]));
+        + row('Modèle de bandeau', sel('lowerThirdStyle', [['dark', 'Sombre (filet de couleur)'], ['news', 'Info TV (deux blocs)'], ['minimal', 'Minimal (texte seul)'], ['glass', 'Verre dépoli'], ['card', 'Carte claire arrondie'], ['band', 'Bande pleine largeur'], ['neon', 'Néon'], ['accent', 'Couleur d\'accent'], ['light', 'Clair']]))
+        + row('Logo de l\'entreprise dans le bandeau', chk('lowerThirdLogo'), 'Logo choisi dans Préférences → Entreprise.')
+        + `<div class="lt-preview-row">${['dark', 'news', 'minimal', 'glass', 'card', 'band', 'neon'].map((k) => `<button class="lt-prev${st().lowerThirdStyle === k ? ' on' : ''}" data-lt-style="${k}" title="${k}"><span class="stage-mini"><span class="lower-third lt-left lt-${k}"><span class="lt-body"><span class="lt-text">Marie Dupont</span><span class="lt-sub">Directrice générale</span></span></span></span></button>`).join('')}</div>`;
     } else if (section === 'public') {
       h = row('Le public peut modifier son vote', chk('voteChange'))
         + row('Résultats visibles par défaut', chk('voteResultsDefault'))
@@ -168,6 +170,8 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     const t = e.target;
     if (t.closest('[data-close]') || t === root) return close();
     if (t.closest('[data-backups]')) return openBackups?.();
+    const lts = t.closest('[data-lt-style]')?.dataset.ltStyle;
+    if (lts) { await save('lowerThirdStyle', lts); return render(); }
     const sec = t.closest('[data-sec]');
     if (sec) { section = sec.dataset.sec; return render(); }
     if (t.closest('[data-sinks-ask]')) return loadSinks(true);

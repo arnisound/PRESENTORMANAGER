@@ -79,6 +79,7 @@ function defaultState() {
       // Bandeau (lower-third)
       lowerThirdPosition: 'left',
       lowerThirdStyle: 'dark',
+      lowerThirdLogo: false,
       // Public / présentateur
       voteChange: true,
       voteResultsDefault: true,

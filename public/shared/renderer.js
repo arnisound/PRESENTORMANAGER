@@ -330,8 +330,20 @@ export class Stage {
 
   renderOverlay(o) {
     const st = this.state?.settings || {};
-    const html = o ? `<div class="lower-third lt-${esc(st.lowerThirdPosition || 'left')} lt-${esc(st.lowerThirdStyle || 'dark')}"><div class="lt-text">${esc(o.text)}</div>${o.sub ? `<div class="lt-sub">${esc(o.sub)}</div>` : ''}</div>` : '';
-    if (this.overlayEl.dataset.html !== html) { this.overlayEl.dataset.html = html; this.overlayEl.innerHTML = html; }
+    // Modèle de bandeau, logo de l'entreprise en option, animation d'entrée et de sortie.
+    const logoM = st.lowerThirdLogo && this.state?.media?.find((m) => m.id === st.companyLogoMediaId);
+    const html = o ? `<div class="lower-third lt-${esc(st.lowerThirdPosition || 'left')} lt-${esc(st.lowerThirdStyle || 'dark')}${logoM ? ' lt-has-logo' : ''}">${logoM ? `<img class="lt-logo" src="/media/${esc(logoM.file)}" alt="">` : ''}<div class="lt-body"><div class="lt-text">${esc(o.text)}</div>${o.sub ? `<div class="lt-sub">${esc(o.sub)}</div>` : ''}</div></div>` : '';
+    if (this.overlayEl.dataset.html === html) return;
+    const prev = this.overlayEl.querySelector('.lower-third:not(.lt-out)');
+    this.overlayEl.dataset.html = html;
+    if (!html && prev) {
+      prev.classList.add('lt-out');
+      clearTimeout(this.ltOutT);
+      this.ltOutT = setTimeout(() => { if (!this.overlayEl.dataset.html) this.overlayEl.innerHTML = ''; }, 450);
+      return;
+    }
+    clearTimeout(this.ltOutT);
+    this.overlayEl.innerHTML = html;
   }
 }
 
