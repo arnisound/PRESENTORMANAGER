@@ -4,12 +4,12 @@ import { esc, getPin } from '/shared/client.js';
 import { audioOutputs } from '/shared/renderer.js';
 
 const SECTIONS = [
-  ['video', 'Vidéo et performances'], ['audio', 'Audio'], ['play', 'Lecture'], ['regie', 'Régie et télécommande'], ['outputs', 'Sorties et rendu'], ['lt', 'Bandeau et habillage'],
+  ['brand', 'Entreprise (logo)'], ['video', 'Vidéo et performances'], ['audio', 'Audio'], ['play', 'Lecture'], ['regie', 'Régie et télécommande'], ['outputs', 'Sorties et rendu'], ['lt', 'Bandeau et habillage'],
   ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['system', 'Système et sauvegarde'],
 ];
 
 export function openPrefs({ getState, send, info, toast }) {
-  let section = 'video';
+  let section = 'brand';
   let sinks = [];
   const loadSinks = async (ask = false) => {
     // Les noms des cartes son ne sont visibles qu'après une autorisation micro (navigateur).
@@ -41,7 +41,20 @@ export function openPrefs({ getState, send, info, toast }) {
     const s = st();
     const base = location.origin;
     let h = '';
-    if (section === 'video') {
+    if (section === 'brand') {
+      const imgs = S().media.filter((m) => m.kind === 'image' && m.status !== 'error');
+      const logo = S().media.find((m) => m.id === s.companyLogoMediaId);
+      h = `<div class="brand-preview">${logo ? `<img src="/media/${esc(logo.file)}" alt="">` : '<span class="hint">Aucun logo</span>'}<b>${esc(s.companyName || '')}</b></div>`
+        + row('Nom de l\'entreprise / de l\'événement', txt('companyName', 'Ma société'))
+        + row('Logo', `<div class="row wrap"><select data-pref="companyLogoMediaId">${opt([['', '— aucun —'], ...imgs.map((m) => [m.id, m.name])], s.companyLogoMediaId || '')}</select>
+            <label class="btn sm">Importer un logo…<input type="file" accept="image/*,.svg" data-brand-upload hidden></label></div>`, 'PNG transparent ou SVG conseillé. Le logo est aussi ajouté à la bibliothèque des médias.')
+        + row('Couleur de l\'entreprise', color('accent'), 'Boutons, barres de sondage, bandeau, QR code, télécommande…')
+        + row('Dans la régie (à côté de l\'aperçu)', chk('brandOnRegie'))
+        + row('Sur la télécommande smartphone / tablette', chk('brandOnRemote'))
+        + row('Sur la page de vote du public', chk('brandOnVote'))
+        + row('Sur le retour présentateur', chk('brandOnPresenter'))
+        + row('Logo quand rien n\'est diffusé (sorties)', `<select data-pref="logoMediaId">${opt([['', '— écran noir —'], ...imgs.map((m) => [m.id, m.name])], s.logoMediaId || '')}</select>`, 'Affiché sur les écrans en mode « logo ».');
+    } else if (section === 'video') {
       h = row('Lecture des vidéos', sel('videoSync', [['smooth', 'Fluide — recommandé (comme un lecteur classique)'], ['strict', 'Synchronisée de près entre plusieurs écrans']]),
           '« Fluide » : chaque sortie se cale au lancement puis lit librement (image et son parfaits). « Synchronisée » : recalage plus fréquent, utile seulement pour un mur d\'écrans sur plusieurs ordinateurs.')
         + row('Vidéos dans les écrans de contrôle', sel('monitorVideo', [['proxy', 'Animées (version légère)'], ['still', 'Image fixe (économise la machine)'], ['off', 'Désactivées']]),
@@ -130,6 +143,16 @@ export function openPrefs({ getState, send, info, toast }) {
   }
 
   const save = (key, value) => send({ type: 'settings.update', patch: { [key]: value } });
+  root.addEventListener('change', async (e) => {
+    const inp = e.target.closest('[data-brand-upload]');
+    if (!inp?.files?.[0]) return;
+    const fd = new FormData(); fd.append('files', inp.files[0]);
+    const pin = getPin();
+    const r = await fetch('/api/media' + (pin ? '?pin=' + encodeURIComponent(pin) : ''), { method: 'POST', body: fd }).then((x) => x.json()).catch(() => null);
+    const m = Array.isArray(r) ? r[0] : r?.media?.[0] || r?.created?.[0];
+    if (m?.id) { await save('companyLogoMediaId', m.id); toast?.('Logo importé'); setTimeout(render, 300); }
+    else toast?.('Import du logo impossible');
+  });
   root.addEventListener('click', async (e) => {
     const t = e.target;
     if (t.closest('[data-close]') || t === root) return close();

@@ -47,10 +47,11 @@
   .bar button:active { filter: brightness(1.35); transform: scale(.97); }
   .bar .next { background: var(--accent); color: #111; font-size: 18px; }
   .bar .on { background: #7c3aed; }
+  .r-brand { display: flex; align-items: center; } .r-brand img { height: 24px; max-width: 90px; object-fit: contain; } .r-brand span { display: none; }
 </style>
 </head>
 <body>
-  <div class="head"><span class="timer" id="timer">--:--</span>
+  <div class="head"><span id="brand"></span><span class="timer" id="timer">--:--</span>
     <span class="status"><span class="awake" id="awake" title="Empêcher la mise en veille">☀︎ veille</span><span class="dot" id="link" title="Connexion"></span></span>
     <span class="clock" id="clock"></span></div>
   <video id="nosleep" src="/remote/nosleep.mp4" muted playsinline loop preload="auto"></video>
@@ -67,7 +68,7 @@
     <button id="nextBtn" class="next">SUIVANT ▶</button>
   </div>
 <script type="module">
-import { Client, fmtTime, timerValue, timerVisible } from '/shared/client.js';
+import { brandFor, brandHtml, Client, fmtTime, timerValue, timerVisible } from '/shared/client.js';
 import { Stage, describe } from '/shared/renderer.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 const $ = (s) => document.getElementById(s);
@@ -124,6 +125,8 @@ applySize();
 
 function render(s) {
   S = s;
+  const bh = brandHtml(brandFor(s, 'brandOnRemote'), 'r-brand');
+  if ($('brand')._h !== bh) { $('brand')._h = bh; $('brand').innerHTML = bh; }
   pgm.update(s);
   $('pgm-tag').textContent = s.live.blackout ? 'NOIR' : 'PGM';
   $('pgm-tag').classList.toggle('black', !!s.live.blackout);

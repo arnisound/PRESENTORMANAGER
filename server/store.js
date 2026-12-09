@@ -28,6 +28,10 @@ function defaultState() {
       logoMediaId: null, // affiché quand le programme est vide / en "logo"
       publicUrl: '', // URL publique pour le vote (mode en ligne)
       accent: '#c48626',
+      // Personnalisation entreprise
+      companyName: '',
+      companyLogoMediaId: null,
+      brandOnRegie: true, brandOnRemote: true, brandOnVote: true, brandOnPresenter: true,
       // Lecture
       defaultLayerTransitionMs: 0,
       defaultLayerTransition: 'fade',
@@ -609,11 +613,21 @@ export class Store {
     return {
       show: s.show,
       accent: s.settings.accent,
+      brand: brandOf(s, 'brandOnVote'),
       qaOpen: s.qa.open,
       poll: poll ? { id: poll.id, question: poll.question, kind: poll.kind, options: poll.options,
         results: poll.showResults ? pollResults(poll) : null } : null,
     };
   }
+}
+
+// Logo et nom de l'entreprise (personnalisation), si affichés à cet endroit.
+export function brandOf(s, where) {
+  if (s.settings[where] === false) return null;
+  const m = s.media.find((x) => x.id === s.settings.companyLogoMediaId);
+  const name = s.settings.companyName || '';
+  if (!m && !name) return null;
+  return { name, logo: m ? '/media/' + m.file : null };
 }
 
 // Une scène ne peut pas contenir de scène (évite les boucles infinies de rendu).

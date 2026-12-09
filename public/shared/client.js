@@ -153,3 +153,13 @@ export function timerValue(timer, now) {
   const elapsed = timer.elapsed + (timer.running ? now - timer.startedAt : 0);
   return timer.mode === 'down' ? timer.duration - elapsed : elapsed;
 }
+
+// Logo et nom de l'entreprise (Préférences → Entreprise), si affichés à cet endroit.
+export function brandFor(state, where) {
+  const st = state?.settings || {};
+  if (st[where] === false) return null;
+  const m = state?.media?.find((x) => x.id === st.companyLogoMediaId);
+  if (!m && !st.companyName) return null;
+  return { name: st.companyName || '', logo: m ? '/media/' + m.file : null };
+}
+export const brandHtml = (b, cls = 'brand-co') => (b ? `<div class="${cls}">${b.logo ? `<img src="${esc(b.logo)}" alt="">` : ''}${b.name ? `<span>${esc(b.name)}</span>` : ''}</div>` : '');

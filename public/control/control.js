@@ -1,6 +1,6 @@
 // Régie PresenThor : grille calques × colonnes (déclenchement de clips en direct),
 // moniteurs, propriétés Composition / Calque / Clip, navigateur de médias et sources.
-import { Client, bindClicker, esc, fmtTime, timerValue, timerVisible, getPin } from '/shared/client.js';
+import { brandFor, brandHtml, Client, bindClicker, esc, fmtTime, timerValue, timerVisible, getPin } from '/shared/client.js';
 import { Stage, describe, pdfThumb, joinUrl } from '/shared/renderer.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 import { openSceneEditor } from '/control/scene-editor.js';
@@ -242,8 +242,20 @@ function setBottomH(px) {
   new ResizeObserver(() => { if (cellFit) applyCellW(); }).observe(document.querySelector('.grid-area'));
 }
 
+// Logo de l'entreprise dans l'espace libre à côté de l'aperçu.
+function renderBrand() {
+  const slot = document.getElementById('brand-slot');
+  if (!slot) return;
+  const b = brandFor(S, 'brandOnRegie');
+  const html = b ? brandHtml(b) : S.settings.brandOnRegie === false ? '' : '<span>＋ Votre logo ici<br>Préférences → Entreprise</span>';
+  slot.classList.toggle('placeholder', !b && !!html);
+  if (slot._html !== html) { slot._html = html; slot.innerHTML = html; }
+}
+document.getElementById('brand-slot')?.addEventListener('click', () => $('#prefs-btn').click());
+
 function renderAll() {
   applyCellW();
+  renderBrand();
   keepGuests();
   if (document.activeElement !== $('#show-name')) $('#show-name').value = S.show.name;
   document.title = (PANEL ? (PANEL_NAMES[PANEL] || PANEL) + ' · ' : '') + S.show.name + ' — PresenThor';

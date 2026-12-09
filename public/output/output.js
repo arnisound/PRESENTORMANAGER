@@ -1,6 +1,6 @@
 // Page de sortie vidéo : une instance par écran physique (grand écran, retour
 // présentateur, écrans périphériques, multiview régie…).
-import { Client, bindClicker, esc, fmtTime, timerValue, timerVisible } from '/shared/client.js';
+import { brandFor, brandHtml, Client, bindClicker, esc, fmtTime, timerValue, timerVisible } from '/shared/client.js';
 import { Stage, describe, notesFor, stepFrom } from '/shared/renderer.js';
 import { quadMatrix, quadOk, blendMask, masksImages, meshActive, meshMap, testPatternSvg, DEFAULT_CORNERS } from '/shared/mapping.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
@@ -211,7 +211,7 @@ function createView(source, out) {
 
 function presenterView(opts) {
   app.innerHTML = `<div class="presenter">
-    <div class="p-head"><div class="p-clock" data-clock></div><div class="p-timer" data-timer></div><div class="p-count" data-count></div></div>
+    <div class="p-head"><div data-brand></div><div class="p-clock" data-clock></div><div class="p-timer" data-timer></div><div class="p-count" data-count></div></div>
     <div class="p-current"><div class="p-label">À l'écran <b data-cur></b></div><div class="p-comp" data-stage-cur></div></div>
     <div class="p-next"><div class="p-label">Diapo suivante <b data-next></b></div><div data-stage-next></div></div>
     <div class="p-notes" data-notes></div>
@@ -238,6 +238,8 @@ function presenterView(opts) {
       cur.update(s);
       const d = deckInfo(s);
       nxt.update(s, d?.next ? describe(s, { cueId: d.cue.id, slide: d.next }) : { key: 'end', type: 'placeholder', label: d ? 'Dernière diapo' : 'Pas de présentation à l\'écran' });
+      const bh = brandHtml(brandFor(s, 'brandOnPresenter'), 'p-brand');
+      if ($('[data-brand]')._h !== bh) { $('[data-brand]')._h = bh; $('[data-brand]').innerHTML = bh; }
       $('[data-cur]').textContent = d ? d.cue.name : '';
       $('[data-next]').textContent = d?.next ? `${d.next} / ${d.pages}` : '';
       $('[data-count]').textContent = d ? `${d.slide} / ${d.pages}` : '';
