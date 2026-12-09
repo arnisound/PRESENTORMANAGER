@@ -2,13 +2,14 @@
 // modification est enregistrée immédiatement et s'applique à tous les écrans.
 import { esc, getPin } from '/shared/client.js';
 import { audioOutputs } from '/shared/renderer.js';
+import { extSectionHtml, bindExt } from './prefs-ext.js';
 
 const SECTIONS = [
   ['brand', 'Entreprise (logo)'], ['video', 'Vidéo et performances'], ['audio', 'Audio'], ['play', 'Lecture'], ['regie', 'Régie et télécommande'], ['outputs', 'Sorties et rendu'], ['lt', 'Bandeau et habillage'],
-  ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['system', 'Système et sauvegarde'],
+  ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['ext', 'OSC, MIDI et timecode'], ['system', 'Système et sauvegarde'],
 ];
 
-export function openPrefs({ getState, send, info, toast, openBackups }) {
+export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
   let section = 'brand';
   let sinks = [];
   const loadSinks = async (ask = false) => {
@@ -25,6 +26,8 @@ export function openPrefs({ getState, send, info, toast, openBackups }) {
     <div class="prefs-body"><nav class="prefs-nav">${SECTIONS.map(([k, l]) => `<button data-sec="${k}">${l}</button>`).join('')}</nav><div class="prefs-main"></div></div></div>`;
   document.body.append(root);
   const main = root.querySelector('.prefs-main');
+  let audioInputs = null;
+  const unbindExt = bindExt(root, { getState, send, ext, render: () => render(), toast });
 
   const S = () => getState();
   const st = () => S().settings;
@@ -134,6 +137,9 @@ export function openPrefs({ getState, send, info, toast, openBackups }) {
         + `<div class="box"><b>Exemples (ouvrir l'adresse déclenche l'action)</b>
           ${[['/api/go/column/1', 'Colonne 1'], ['/api/go/clip/2/3', 'Clip colonne 3 du calque 2'], ['/api/go/next', 'Suivant'], ['/api/go/prev', 'Précédent'], ['/api/go/blackout', 'Écran noir'], ['/api/go/clear', 'Tout vider'], ['/api/go/opacity/2/0.5', 'Calque 2 à 50 %'], ['/api/go/master/1', 'Master à 100 %'], ['/api/go/slide/4', 'Diapo 4'], ['/api/status', 'État (JSON)']].map(([p, l]) => `<div class="api-row"><span>${l}</span><code>${esc(ex(p))}</code></div>`).join('')}
           <span class="hint">Pour tout le reste : POST /api/action avec l'action en JSON, ex. {"type":"comp.column.trigger","col":0}. Compatible Stream Deck (Companion, requête HTTP), automates, scripts, et plus tard un relais Internet (Cloudflare).</span></div>`;
+    } else if (section === 'ext') {
+      h = extSectionHtml({ st: st(), row, chk, num, info, ext, audioInputs });
+      if (!audioInputs && st().tcSource === 'ltc') navigator.mediaDevices?.enumerateDevices().then((d) => { audioInputs = d.filter((x) => x.kind === 'audioinput'); render(); }).catch(() => {});
     } else if (section === 'system') {
       const conv = (info.converters || []).map((c) => ({ libreoffice: 'LibreOffice', powerpoint: 'PowerPoint', keynote: 'Keynote' }[c]));
       h = row('Conversion PowerPoint / Keynote', `<span>${conv.length ? conv.join(', ') : 'aucun logiciel — installez LibreOffice (gratuit)'}</span>`)
@@ -206,6 +212,6 @@ export function openPrefs({ getState, send, info, toast, openBackups }) {
   });
   const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   window.addEventListener('keydown', onKey, true);
-  function close() { window.removeEventListener('keydown', onKey, true); root.remove(); }
+  function close() { window.removeEventListener('keydown', onKey, true); unbindExt?.(); ext?.cancelLearn?.(); root.remove(); }
   render();
 }

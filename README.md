@@ -111,6 +111,13 @@ L'interface fonctionne comme une table de mixage vidéo : une **grille de calque
   - **paquet de spectacle** `.presenthor` : show + tous les médias dans un seul fichier, pour changer de machine ou archiver ;
   - **reprise après plantage** : le direct en cours est restauré au redémarrage, un show abîmé est récupéré depuis la dernière sauvegarde, une sortie qui plante ou se fige se recharge toute seule (app desktop).
 
+- **Intégrations** (*Préférences → OSC, MIDI et timecode*) :
+  - **OSC** (UDP) pour Companion / Stream Deck, QLab, consoles, TouchOSC : `/presenthor/next`, `/presenthor/column/3`, `/presenthor/clip/2/4`, `/presenthor/blackout 1`, `/presenthor/volume -6`… (mêmes commandes que l'API HTTP `/api/go/…`) ;
+  - **MIDI** : apprentissage (touche, pad, fader, pédale) → suivant, colonne, clip, noir, opacité ou son d'un calque, master, chrono… ;
+  - **timecode MTC** (MIDI) ou **LTC** (entrée audio) avec déclenchements à des temps précis, affiché dans la régie ;
+  - **moniteur de performance** (onglet Infos) : charge du serveur, fluidité, saccades et images perdues de chaque écran, alerte si un écran public rame ;
+  - **rapport de diagnostic** à joindre à une demande d'assistance (système, médias, écrans, réglages sans secrets, journal d'erreurs).
+
 ## Démarrer
 
 ```bash
@@ -216,6 +223,8 @@ server/        Serveur Node (Express + WebSocket) : état du show, médias, conv
   store.js     État du show, actions, sondages, Q&R
   comp.js      Composition : calques × colonnes, déclenchement, lecture, télécommande
   media.js     Import, conversion PowerPoint→PDF, extraction des notes et des vidéos
+  osc.js       Serveur OSC (UDP) → commandes /api/go
+  diag.js      Moniteur de performance, journal, rapport de diagnostic
   safety.js    Annuler / rétablir, mode spectacle, sauvegardes, paquet .presenthor, vérification
   pptx-anim.js Animations au clic : chronologie du .pptx, copie « une page par clic », transitions
   ndi.js       Découverte des sources NDI

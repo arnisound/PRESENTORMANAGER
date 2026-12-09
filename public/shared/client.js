@@ -9,8 +9,8 @@ export function getPin() {
 function setPin(p) { try { localStorage.setItem(PIN_KEY, p); } catch {} }
 
 export class Client {
-  constructor({ role, output = null, onState, onPublic, onStatus, onRtc, query = {} } = {}) {
-    Object.assign(this, { role, output, onState, onPublic, onStatus, onRtc, query });
+  constructor({ role, output = null, onState, onPublic, onStatus, onRtc, onPerf, query = {} } = {}) {
+    Object.assign(this, { role, output, onState, onPublic, onStatus, onRtc, onPerf, query });
     this.rtcHandlers = new Set();
     this.offset = 0; // horloge serveur - horloge locale
     this.bestRtt = Infinity;
@@ -87,6 +87,8 @@ export class Client {
     } else if (m.t === 'state') {
       this.state = m.state;
       this.onState?.(m.state);
+    } else if (m.t === 'perf') {
+      this.onPerf?.(m.perf);
     } else if (m.t === 'public') {
       this.onPublic?.(m.state);
     } else if (m.t === 'ack') {
@@ -179,4 +181,29 @@ export function slideLabel(dk, page) {
   if (!b) return `${page} / ${dk?.pages || 1}`;
   const total = dk.builds[dk.builds.length - 1].s;
   return `${b.s} / ${total}` + (b.k ? ` · clic ${b.k}/${b.n}` : '');
+}
+
+// Mesures de performance de cet écran (images/s, images perdues des vidéos, mémoire),
+// envoyées au serveur toutes les 2 s pour le moniteur de la régie.
+export function startPerfReport(client) {
+  let frames = 0, worst = 0, last = performance.now(), lastDropped = null;
+  const loop = (t) => { frames++; worst = Math.max(worst, t - last); last = t; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+  let t0 = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    const fps = Math.round((frames * 1000) / (now - t0));
+    frames = 0; t0 = now;
+    let dropped = 0, total = 0, videos = 0;
+    for (const v of document.querySelectorAll('video')) {
+      const q = v.getVideoPlaybackQuality?.();
+      if (q) { dropped += q.droppedVideoFrames; total += q.totalVideoFrames; }
+      if (!v.paused) videos++;
+    }
+    const newDrops = lastDropped == null ? 0 : Math.max(0, dropped - lastDropped);
+    lastDropped = dropped;
+    const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
+    client.raw({ t: 'perf', perf: { fps, jank: Math.round(worst), drops: newDrops, videos, mem, w: innerWidth, h: innerHeight, hidden: document.hidden } });
+    worst = 0;
+  }, 2000);
 }

@@ -11,6 +11,8 @@ import multer from 'multer';
 import QRCode from 'qrcode';
 import { WebSocketServer } from 'ws';
 import { Store, uid, pollResults } from './store.js';
+import { OscServer } from './osc.js';
+import { hookLogs, ServerStats, diagnosticReport } from './diag.js';
 import { writePackage, readPackage, preShowCheck } from './safety.js';
 import { processMedia, kindOf, officeConverters, queueVideo, pptxNotes, pptxMedia, buildSteps } from './media.js';
 import { prepareVideo, optimizeVideo, ffmpeg, probeFull, makeProxy } from './video.js';
@@ -18,6 +20,7 @@ import { startNdiDiscovery } from './ndi.js';
 import { PtzManager } from './ptz.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '?'; } })();
 const require_ = (p) => path.join(ROOT, 'node_modules', p);
 
 export function lanAddresses() {
@@ -29,6 +32,7 @@ export function lanAddresses() {
 }
 
 export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = path.join(ROOT, 'data'), pin = process.env.PRESENTHOR_PIN || process.env.PRESENTOR_PIN || '' } = {}) {
+  hookLogs();
   const store = new Store(dataDir);
   const stopNdi = startNdiDiscovery(store);
   store.ptz = new PtzManager();
@@ -159,6 +163,7 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     const L = store.state.comp.layers;
     return L.find((l) => l.id === ref || l.name.toLowerCase() === String(ref).toLowerCase()) || L[parseInt(ref, 10) - 1];
   };
+  const truthy = (v) => !['0', 'false', 'off', 'non', ''].includes(String(v).toLowerCase());
   const go = {
     next: () => store.dispatch({ type: 'next' }),
     prev: () => store.dispatch({ type: 'prev' }),
@@ -171,7 +176,34 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     master: (v) => store.dispatch({ type: 'comp.master', value: parseFloat(v) }),
     slide: (n) => { const d = store.state.live.comp.deck; return d ? store.dispatch({ type: 'comp.slide', cueId: d, slide: parseInt(n, 10) }) : { error: 'aucune présentation' }; },
     message: (text) => store.dispatch({ type: 'message.send', text: decodeURIComponent(text || '') }),
+    logo: (v) => store.dispatch({ type: 'logo.toggle', value: v == null ? undefined : truthy(v) }),
+    volume: (db) => store.dispatch({ type: 'settings.update', patch: { masterGainDb: parseFloat(db) } }),
+    mute: (v) => store.dispatch({ type: 'settings.update', patch: { masterMute: v == null ? !store.state.settings.masterMute : truthy(v) } }),
+    'layer-volume': (layer, db) => { const l = layerRef(layer); return l ? store.dispatch({ type: 'comp.layer.update', id: l.id, patch: { gainDb: parseFloat(db) } }) : { error: 'calque introuvable' }; },
+    timer: (op) => (['start', 'pause', 'reset'].includes(op) ? store.dispatch({ type: 'timer.' + op }) : { error: 'start, pause ou reset' }),
+    lock: (v) => store.dispatch({ type: 'lock.set', value: v == null ? undefined : truthy(v) }),
+    take: () => store.dispatch({ type: 'take' }),
   };
+  // OSC : /presenthor/<commande>[/a][/b] + arguments (les arguments complètent l'adresse).
+  // Bouton relâché (valeur 0 sur next, colonne, clip…) : ignoré, pour ne pas déclencher deux fois.
+  const PRESS = new Set(['next', 'prev', 'clear', 'column', 'clip', 'clear-layer', 'slide', 'take']);
+  const osc = new OscServer({
+    log: (m) => console.warn(m),
+    handle: (address, args) => {
+      const parts = address.split('/').filter(Boolean);
+      if (parts[0] === 'presenthor') parts.shift();
+      const [cmd, ...rest] = parts;
+      if (cmd === 'action' && typeof args[0] === 'string') return store.dispatch(JSON.parse(args[0]), 'control');
+      const fn = go[cmd];
+      if (!fn) return;
+      if (PRESS.has(cmd) && args.length === 1 && (args[0] === 0 || args[0] === false)) return;
+      const params = [...rest, ...args.map((a) => (a === true ? 1 : a === false ? 0 : a))];
+      fn(...params.map((p) => (p == null ? p : String(p))));
+    },
+  });
+  const syncOsc = () => osc.configure(!!store.state.settings.oscEnabled, store.state.settings.oscPort);
+  syncOsc();
+  store.onChange(() => syncOsc());
   app.get(/^\/api\/go\/([a-z-]+)(?:\/([^/]+))?(?:\/([^/]+))?$/, (req, res) => {
     if (!apiAuthorized(req)) return res.status(401).json({ error: 'jeton requis' });
     const fn = go[req.params[0]];
@@ -235,6 +267,14 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
       const r = store.importShow(show);
       res.status(r.error ? 400 : 200).json({ ...r, files });
     } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  // Rapport de diagnostic (à joindre à une demande d'assistance).
+  app.get('/api/diagnostic', async (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    const check = await preShowCheck(store, { mediaDir, screens: counters().outputs, officeConverters, ffmpegOk: !!ffmpeg(), backups: store.backups, pin }).catch(() => null);
+    const rep = diagnosticReport({ store, version: APP_VERSION, dataDir, screens: counters().outputs, perf: lastPerf, osc: osc.status(), check });
+    res.attachment(`presenthor-diagnostic-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`).json(rep);
   });
 
   app.get('/api/export', (req, res) => {
@@ -337,6 +377,8 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
         if (target.ws.readyState === 1) target.ws.send(JSON.stringify({ t: 'rtc', from: client.cid, fromRole: role, data: msg.data }));
         return;
       }
+      // Mesures de performance envoyées par les écrans (images/s, images perdues, mémoire).
+      if (msg.t === 'perf' && role !== 'audience') { client.perf = { ...msg.perf, at: Date.now() }; return; }
       if (role === 'guest' && msg.t === 'guest.name') { client.name = String(msg.name || 'Invité').slice(0, 40); syncGuests(); store.emit('guests'); return; }
       if (role === 'guest' && msg.t === 'action') return; // un invité ne pilote rien
       if (msg.t === 'action' && msg.action) {
@@ -353,6 +395,20 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
       broadcast();
     });
   });
+
+  // Moniteur de performance : serveur + chaque écran, envoyé aux régies toutes les 2 s.
+  const stats = new ServerStats();
+  let lastPerf = null;
+  const perfTimer = setInterval(() => {
+    const now = Date.now();
+    lastPerf = {
+      server: stats.sample(),
+      screens: [...clients].filter((c) => c.perf && now - c.perf.at < 10000).map((c) => ({ cid: c.cid, role: c.role, outputId: c.outputId, name: store.state.outputs.find((o) => o.id === c.outputId)?.name || (c.role === 'control' ? 'Régie' : c.role), ...c.perf })),
+      osc: osc.status(),
+    };
+    const msg = JSON.stringify({ t: 'perf', perf: lastPerf });
+    for (const c of clients) if (c.role === 'control' && c.ws.readyState === 1) c.ws.send(msg);
+  }, 2000);
 
   // Heartbeat : détecte les écrans déconnectés (câble réseau, veille…)
   setInterval(() => {
@@ -373,6 +429,6 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     port: actualPort,
     url: `http://localhost:${actualPort}`,
     store,
-    close: () => new Promise((r) => { stopNdi(); store.ptz.destroy(); store.save(); wss.close(); server.close(r); }),
+    close: () => new Promise((r) => { clearInterval(perfTimer); osc.stop(); stopNdi(); store.ptz.destroy(); store.save(); wss.close(); server.close(r); }),
   };
 }

@@ -1,6 +1,6 @@
 // Page de sortie vidéo : une instance par écran physique (grand écran, retour
 // présentateur, écrans périphériques, multiview régie…).
-import { brandFor, brandHtml, Client, bindClicker, esc, fmtTime, timerValue, timerVisible } from '/shared/client.js';
+import { brandFor, brandHtml, startPerfReport, Client, bindClicker, esc, fmtTime, timerValue, timerVisible } from '/shared/client.js';
 import { Stage, describe, notesFor, stepFrom } from '/shared/renderer.js';
 import { quadMatrix, quadOk, blendMask, masksImages, meshActive, meshMap, testPatternSvg, DEFAULT_CORNERS } from '/shared/mapping.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
@@ -26,7 +26,7 @@ const client = new Client({
     statusEl.textContent = 'Connexion perdue — reconnexion…';
   },
 });
-if (!previewMode) bindClicker(client);
+if (!previewMode) { bindClicker(client); startPerfReport(client); }
 
 function render(state) {
   const st = state.settings;

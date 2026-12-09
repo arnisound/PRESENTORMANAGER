@@ -1,12 +1,13 @@
 // Régie PresenThor : grille calques × colonnes (déclenchement de clips en direct),
 // moniteurs, propriétés Composition / Calque / Clip, navigateur de médias et sources.
-import { brandFor, brandHtml, deckOf, slideLabel, Client, bindClicker, esc, fmtTime, timerValue, timerVisible, getPin } from '/shared/client.js';
+import { brandFor, brandHtml, startPerfReport, deckOf, slideLabel, Client, bindClicker, esc, fmtTime, timerValue, timerVisible, getPin } from '/shared/client.js';
 import { Stage, describe, pdfThumb, joinUrl } from '/shared/renderer.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 import { openSceneEditor } from '/control/scene-editor.js';
 import { openMappingEditor } from '/control/mapping-editor.js';
 import { bindPtz, ptzSettingsHtml, ptzPadHtml, ptzCapable, isPtzCue } from '/control/ptz-pad.js';
 import { openCheck, openBackups } from './safety-ui.js';
+import { startExtControl, fmtTc } from './ext-control.js';
 import { openPrefs } from '/control/prefs.js';
 import { guestStream, setReturnTracks } from '/shared/rtc.js';
 
@@ -48,7 +49,7 @@ let info = { lan: [] };
 let outState = {};
 let voteUrl = '';
 
-const client = new Client({ role: 'control', onState, onStatus: (s) => { $('#conn').classList.toggle('on', s === 'online'); $('#conn').textContent = s === 'online' ? '● En ligne' : '● Hors ligne'; } });
+const client = new Client({ role: 'control', onPerf: (p) => renderPerf(p), onState, onStatus: (s) => { $('#conn').classList.toggle('on', s === 'online'); $('#conn').textContent = s === 'online' ? '● En ligne' : '● Hors ligne'; } });
 const send = async (action) => {
   const r = await client.send(action);
   if (r?.error) toast(r.error);
@@ -259,6 +260,7 @@ function renderAll() {
   applyCellW();
   renderBrand();
   renderSafety();
+  ext?.sync();
   keepGuests();
   if (document.activeElement !== $('#show-name')) $('#show-name').value = S.show.name;
   document.title = (PANEL ? (PANEL_NAMES[PANEL] || PANEL) + ' · ' : '') + S.show.name + ' — PresenThor';
@@ -779,10 +781,35 @@ function tabPtz() {
     ${ptzPadHtml(c, true)}`;
 }
 
+// ------------------------------------------------------------------ moniteur de performance
+let lastPerf = null;
+const lvl = (v, warn, bad, inv = false) => (inv ? (v < bad ? 'bad' : v < warn ? 'warn' : 'good') : v > bad ? 'bad' : v > warn ? 'warn' : 'good');
+function perfHtml(p) {
+  if (!p) return '<span class="hint">Mesures en cours…</span>';
+  const sv = p.server;
+  const rows = p.screens.map((x) => `<tr><td>${esc(x.name || x.outputId || '—')}${x.hidden ? ' <span class="hint">(masqué)</span>' : ''}</td>
+    <td class="${lvl(x.fps, 50, 30, true)}">${x.fps} i/s</td><td class="${lvl(x.jank, 60, 120)}">${x.jank} ms</td>
+    <td class="${lvl(x.drops, 2, 10)}">${x.drops}</td><td>${x.videos}</td><td>${x.mem != null ? x.mem + ' Mo' : '—'}</td><td>${x.w}×${x.h}</td></tr>`).join('');
+  return `<div class="perf-srv"><span>Serveur : <b class="${lvl(sv.cpu, 60, 90)}">${sv.cpu} %</b> CPU</span><span>réactivité <b class="${lvl(sv.lag, 50, 150)}">${sv.lag} ms</b></span>
+    <span>mémoire ${sv.rss} Mo</span><span>machine : ${Math.round(sv.freeMem / 1024 * 10) / 10} / ${Math.round(sv.totalMem / 1024)} Go libres · ${sv.cores} cœurs</span>
+    <span>OSC : ${p.osc?.listening ? `port ${p.osc.port}${p.osc.last ? ' · dernier ' + esc(p.osc.last.address) : ''}` : p.osc?.error ? '<b class="bad">' + esc(p.osc.error) + '</b>' : 'désactivé'}</span></div>
+    <table class="perf-t"><thead><tr><th>Écran</th><th>Fluidité</th><th>Pire saccade</th><th>Images perdues</th><th>Vidéos</th><th>Mémoire</th><th>Taille</th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="hint">Aucun écran connecté</td></tr>'}</tbody></table>`;
+}
+function renderPerf(p) {
+  lastPerf = p;
+  const el = document.getElementById('perf-box');
+  if (el) el.innerHTML = perfHtml(p);
+  // Alerte discrète en régie si un écran public rame.
+  const slow = p.screens.find((x) => x.role === 'output' && !x.hidden && x.fps && x.fps < 30);
+  $('#check-btn')?.classList.toggle('perf-alert', !!slow);
+}
+startPerfReport(client);
+
 function tabSettings() {
   const s = S.settings;
   const conv = info.converters || [];
-  return `${field('Couleur d\'accent (sondages, bandeaux)', `<input type="color" data-set-field="accent" value="${esc(s.accent)}">`)}
+  return `<div class="box"><div class="box-head"><b>Performances en direct</b><a class="btn sm" href="/api/diagnostic${getPin() ? '?pin=' + encodeURIComponent(getPin()) : ''}" title="Fichier à joindre à une demande d'assistance">Rapport de diagnostic</a></div><div id="perf-box">${perfHtml(lastPerf)}</div></div>
+    ${field('Couleur d\'accent (sondages, bandeaux)', `<input type="color" data-set-field="accent" value="${esc(s.accent)}">`)}
     ${field('NDI : adresses IP à interroger (si les sources n\'apparaissent pas)', `<input data-set-field="ndiExtraIps" value="${esc(s.ndiExtraIps || '')}" placeholder="192.168.1.20, 192.168.1.21">`)}
     ${field('URL publique (serveur en ligne, pour le QR code de vote)', `<input type="url" data-set-field="publicUrl" value="${esc(s.publicUrl)}" placeholder="https://…">`)}
     <div class="box"><div class="row"><img class="qr" data-qr="remote" alt=""><div><b>Télécommande smartphone</b><div class="link"></div></div></div></div>
@@ -1146,7 +1173,23 @@ document.addEventListener('change', (e) => {
   if (el.dataset.setField) return send({ type: 'settings.update', patch: { [el.dataset.setField]: readValue(el) } });
 });
 
-$('#prefs-btn').onclick = () => openPrefs({ getState: () => S, send, info, toast, openBackups: () => openBackups({ toast }) });
+// MIDI et timecode : uniquement dans la fenêtre principale (pas dans les panneaux détachés).
+const ext = PANEL ? null : startExtControl({ getState: () => S, send, toast });
+if (ext) {
+  let raf = 0;
+  ext.onUpdate.add(() => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const el = $('#tc');
+      const on = S?.settings.tcEnabled;
+      el.hidden = !on;
+      if (on) { el.textContent = fmtTc(ext.tc); el.classList.toggle('stale', !ext.tc || performance.now() - ext.tcAt > 1000); }
+    });
+  });
+  setInterval(() => ext.onUpdate.forEach((f) => f(ext)), 1000);
+}
+$('#prefs-btn').onclick = () => openPrefs({ getState: () => S, send, info, toast, ext, openBackups: () => openBackups({ toast }) });
 
 // ------------------------------------------------------------------ fiabilité
 const undo = async (dir) => { const r = await client.send({ type: dir < 0 ? 'undo' : 'redo' }); toast(r?.error || (dir < 0 ? 'Annulé : ' : 'Rétabli : ') + (r?.label || '')); };
