@@ -7,6 +7,7 @@ import { openSceneEditor } from '/control/scene-editor.js';
 import { openMappingEditor } from '/control/mapping-editor.js';
 import { bindPtz, ptzSettingsHtml, ptzPadHtml, ptzCapable, isPtzCue } from '/control/ptz-pad.js';
 import { openCheck, openBackups } from './safety-ui.js';
+import { runTabHtml, bindRun } from './run-ui.js';
 import { startExtControl, fmtTc } from './ext-control.js';
 import { openPrefs } from '/control/prefs.js';
 import { guestStream, setReturnTracks } from '/shared/rtc.js';
@@ -33,7 +34,7 @@ const LOOP_MODES = [['loop', 'Boucle'], ['once', 'Une fois (reste sur la fin)'],
 
 // Fenêtre détachée (« ?panel=public » ou « ?panel=live ») : un seul panneau, plein écran.
 const PANEL = new URLSearchParams(location.search).get('panel');
-const PANEL_NAMES = { ptz: 'Caméras PTZ', public: 'Public et visio', live: 'Direct', outputs: 'Sorties', media: 'Médias', sources: 'Sources', fx: 'Effets', settings: 'Infos' };
+const PANEL_NAMES = { run: 'Conducteur', ptz: 'Caméras PTZ', public: 'Public et visio', live: 'Direct', outputs: 'Sorties', media: 'Médias', sources: 'Sources', fx: 'Effets', settings: 'Infos' };
 if (PANEL) { document.body.classList.add('panel-mode'); document.title = (PANEL_NAMES[PANEL] || PANEL) + ' — PresenThor'; }
 // Coordination entre la régie et ses fenêtres détachées (retour visio).
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('presenthor-regie') : null;
@@ -260,6 +261,7 @@ function renderAll() {
   applyCellW();
   renderBrand();
   renderSafety();
+  renderGo();
   ext?.sync();
   keepGuests();
   if (document.activeElement !== $('#show-name')) $('#show-name').value = S.show.name;
@@ -643,7 +645,7 @@ function renderBrowser(force = false) {
   for (const b of $('#br-tabs').children) b.classList.toggle('active', b.dataset.btab === btab);
   $('#popout').title = `Ouvrir « ${PANEL_NAMES[btab] || btab} » dans une fenêtre séparée (autre écran, plein écran…)`;
   const el = $('#browser');
-  const html = { media: tabMedia, sources: tabSources, fx: tabFx, outputs: tabOutputs, public: tabPublic, live: tabLive, settings: tabSettings, ptz: tabPtz }[btab]();
+  const html = { media: tabMedia, sources: tabSources, fx: tabFx, outputs: tabOutputs, public: tabPublic, live: tabLive, settings: tabSettings, ptz: tabPtz, run: () => runTabHtml(S, runCtl.openId()) }[btab]();
   patch(el, html, force && !isEditing(el));
   if (btab === 'public' || btab === 'settings') fillQr(el);
   if (btab === 'public') attachGuestPreviews();
@@ -1201,6 +1203,28 @@ $('#lock-btn').onclick = () => {
   send({ type: 'lock.set', value: on });
   toast(on ? 'Mode spectacle : préparation verrouillée' : 'Régie déverrouillée');
 };
+// Conducteur : GO dans le bandeau, barre espace.
+const runCtl = bindRun($('#browser'), { send, getState: () => S, rerender: () => renderBrowser(true) });
+$('#go-btn').onclick = () => send({ type: 'run.go' });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' || !S?.runlist?.length) return;
+  const t = e.target;
+  if (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName) && !['range', 'checkbox'].includes(t.type)) return;
+  e.preventDefault(); e.stopPropagation();
+  if (!e.repeat) send({ type: e.shiftKey ? 'run.back' : 'run.go' });
+}, true);
+function renderGo() {
+  const list = S.runlist || [];
+  const run = S.live.run || { standby: 0 };
+  const b = $('#go-btn');
+  b.hidden = !list.length;
+  if (!list.length) return;
+  const nx = list[run.standby];
+  b.disabled = !nx;
+  $('#go-next').textContent = nx ? ` ${run.standby + 1}. ${nx.name}` : ' fin';
+  b.classList.toggle('auto', !!run.autoAt && run.autoAt > Date.now());
+}
+
 function renderSafety() {
   const h = S.history || {};
   $('#undo').disabled = !h.undo || S.live.locked; $('#undo').title = h.undo ? `Annuler : ${h.undoLabel} (Ctrl/⌘+Z)` : 'Rien à annuler';

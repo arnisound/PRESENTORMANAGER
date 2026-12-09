@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep } from './comp.js';
 import { History, Backups } from './safety.js';
+import { toAction } from '../public/shared/commands.js';
 
 export const uid = (p = '') => p + crypto.randomBytes(5).toString('hex');
 
@@ -113,6 +114,7 @@ function defaultState() {
     live: {
       program: null, // { cueId, slide }
       locked: false, // mode spectacle : préparation verrouillée
+      run: { standby: 0, last: -1, firedAt: 0, autoAt: 0 }, // conducteur : étape suivante / dernière jouée
       preview: null,
       blackout: false,
       logo: false,
@@ -124,6 +126,7 @@ function defaultState() {
       comp: defaultLiveComp(), // clips actifs de la composition
     },
     comp: defaultComp(), // grille calques × colonnes
+    runlist: [], // conducteur façon QLab : étapes déclenchées par GO
     timer: { mode: 'down', duration: 20 * 60 * 1000, running: false, startedAt: 0, elapsed: 0 },
     message: null, // { text, at } message au présentateur
     polls: [],
@@ -294,6 +297,7 @@ export class Store {
       return { ok: true };
     }
     if (a?.type === 'recovery.dismiss') { this.state.recovery = null; this.emit(); return { ok: true }; }
+    if (a?.type?.startsWith('run.') && role !== 'audience') return this.runDispatch(a);
     return this.history.run(a, role, () => this._dispatch(a, role));
   }
 
@@ -644,6 +648,39 @@ export class Store {
         this.mediaTasks.optimize(m, { maxHeight: Math.max(360, Math.min(2160, +a.height || 2160)) });
         break;
       }
+      // conducteur : préparation des étapes
+      case 'runlist.add': {
+        const step = { id: uid('st_'), name: String(a.step?.name || 'Étape').slice(0, 80), column: a.step?.column ?? null, actions: Array.isArray(a.step?.actions) ? a.step.actions.slice(0, 20) : [], notes: '', follow: false, followSec: 0 };
+        const at = a.after ? s.runlist.findIndex((x) => x.id === a.after) + 1 : s.runlist.length;
+        s.runlist.splice(at > 0 ? at : s.runlist.length, 0, step);
+        this.emit();
+        return { ok: true, id: step.id };
+      }
+      case 'runlist.update': {
+        const st = s.runlist.find((x) => x.id === a.id);
+        if (!st) return { error: 'étape introuvable' };
+        const p = a.patch || {};
+        if (p.name != null) st.name = String(p.name).slice(0, 80);
+        if (p.notes != null) st.notes = String(p.notes).slice(0, 2000);
+        if ('column' in p) st.column = p.column === '' || p.column == null ? null : Math.max(1, +p.column | 0);
+        if (Array.isArray(p.actions)) st.actions = p.actions.slice(0, 20).map((c) => ({ act: String(c.act || ''), arg: c.arg != null ? String(c.arg).slice(0, 200) : undefined }));
+        if (p.follow != null) st.follow = !!p.follow;
+        if (p.followSec != null) st.followSec = Math.max(0, Math.min(3600, +p.followSec || 0));
+        if (p.color != null) st.color = String(p.color).slice(0, 20);
+        break;
+      }
+      case 'runlist.remove':
+        s.runlist = s.runlist.filter((x) => x.id !== a.id);
+        if (s.live.run) s.live.run.standby = Math.min(s.live.run.standby, s.runlist.length);
+        break;
+      case 'runlist.move': {
+        const i = s.runlist.findIndex((x) => x.id === a.id);
+        if (i < 0) return { error: 'étape introuvable' };
+        const [st] = s.runlist.splice(i, 1);
+        s.runlist.splice(Math.max(0, Math.min(s.runlist.length, +a.to || 0)), 0, st);
+        break;
+      }
+
       case 'media.remove': {
         s.media = s.media.filter((m) => m.id !== a.id);
         for (const c of s.cues) if (c.mediaId === a.id) c.mediaId = null;
@@ -655,6 +692,48 @@ export class Store {
     }
     this.emit();
     return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- conducteur (GO)
+  runDispatch(a) {
+    const s = this.state;
+    const list = s.runlist || (s.runlist = []);
+    const run = (s.live.run ||= { standby: 0, last: -1, firedAt: 0, autoAt: 0 });
+    const clampIdx = (i) => Math.max(0, Math.min(list.length, i | 0));
+    clearTimeout(this._runTimer);
+    run.autoAt = 0;
+    switch (a.type) {
+      case 'run.go': {
+        const i = a.index != null ? clampIdx(a.index) : run.standby;
+        const step = list[i];
+        if (!step) { this.emit(); return { error: 'Fin du conducteur' }; }
+        this.fireStep(step);
+        run.last = i; run.firedAt = Date.now();
+        run.standby = Math.min(list.length, i + 1);
+        // Enchaînement automatique : l'étape suivante part après le délai choisi.
+        if (step.follow && list[i + 1]) {
+          const ms = Math.max(0, (+step.followSec || 0) * 1000);
+          run.autoAt = Date.now() + ms;
+          this._runTimer = setTimeout(() => this.dispatch({ type: 'run.go', index: i + 1 }), ms);
+        }
+        break;
+      }
+      case 'run.back': run.standby = clampIdx(run.standby - 1); break;
+      case 'run.skip': run.standby = clampIdx(run.standby + 1); break;
+      case 'run.standby': run.standby = clampIdx(a.index); break;
+      case 'run.reset': run.standby = 0; run.last = -1; break;
+      default: return { error: 'action inconnue: ' + a.type };
+    }
+    this.emit();
+    return { ok: true };
+  }
+
+  fireStep(step) {
+    if (step.column != null && step.column !== '') this.dispatch({ type: 'comp.column.trigger', col: (+step.column || 1) - 1 });
+    for (const c of step.actions || []) {
+      const act = toAction(this.state, c);
+      if (act) try { this.dispatch(act); } catch {}
+    }
   }
 
   // Vue réduite et anonymisée pour le public (pas de conducteur, pas de notes).

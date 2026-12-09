@@ -23,6 +23,7 @@
   </div>
   <label class="master" title="Opacité générale de la composition"><span>Master</span> <input type="range" id="master" min="0" max="1" step="0.01"></label>
   <span class="master sound" title="Son général de toutes les sorties (double-clic : 0 dB)"><button class="btn sm" id="mute" title="Couper / rétablir tout le son">🔊</button><input type="range" id="master-db" min="-60" max="12" step="0.5"><output id="master-db-val">0 dB</output></span>
+  <button class="btn go-btn" id="go-btn" hidden title="GO : joue l'étape en attente du conducteur (barre espace)"><b>GO</b><small id="go-next"></small></button>
   <span class="hist"><button class="btn sm" id="undo" title="Annuler (Ctrl/⌘+Z)">↶</button><button class="btn sm" id="redo" title="Rétablir (Ctrl/⌘+Maj+Z)">↷</button></span>
   <button class="btn" id="check-btn" title="Vérification avant spectacle">✓<span class="lbl"> Vérifier</span></button>
   <button class="btn" id="lock-btn" title="Mode spectacle : verrouille la préparation (on peut toujours déclencher les clips)">🔓</button>
@@ -82,6 +83,7 @@
         <button data-btab="outputs">Sorties</button>
         <button data-btab="public">Public</button>
         <button data-btab="live">Direct</button>
+        <button data-btab="run">Conducteur</button>
         <button data-btab="ptz">PTZ</button>
         <button data-btab="settings">Infos</button>
         <button class="popout" id="popout" data-act="popout">↗</button>

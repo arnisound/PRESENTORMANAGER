@@ -183,10 +183,12 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     timer: (op) => (['start', 'pause', 'reset'].includes(op) ? store.dispatch({ type: 'timer.' + op }) : { error: 'start, pause ou reset' }),
     lock: (v) => store.dispatch({ type: 'lock.set', value: v == null ? undefined : truthy(v) }),
     take: () => store.dispatch({ type: 'take' }),
+    go: (n) => store.dispatch(n ? { type: 'run.go', index: parseInt(n, 10) - 1 } : { type: 'run.go' }),
+    'go-back': () => store.dispatch({ type: 'run.back' }),
   };
   // OSC : /presenthor/<commande>[/a][/b] + arguments (les arguments complètent l'adresse).
   // Bouton relâché (valeur 0 sur next, colonne, clip…) : ignoré, pour ne pas déclencher deux fois.
-  const PRESS = new Set(['next', 'prev', 'clear', 'column', 'clip', 'clear-layer', 'slide', 'take']);
+  const PRESS = new Set(['next', 'prev', 'clear', 'column', 'clip', 'clear-layer', 'slide', 'take', 'go', 'go-back']);
   const osc = new OscServer({
     log: (m) => console.warn(m),
     handle: (address, args) => {

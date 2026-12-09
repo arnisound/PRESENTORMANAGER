@@ -5,11 +5,11 @@ import path from 'node:path';
 
 // ---------------------------------------------------------------- historique
 // Actions qui modifient la préparation (annulables, bloquées en mode spectacle).
-const EDIT = /^(cue\.(add|update|remove|move|duplicate)|output\.(add|update|remove)|settings\.(update|regenerate)|show\.rename|poll\.(create|update|remove)|media\.remove|comp\.(layer\.(add|update|remove|move)|column\.(add|update|remove)|cell\.(set|create|move)|settings))$/;
+const EDIT = /^(runlist\.(add|update|remove|move)|cue\.(add|update|remove|move|duplicate)|output\.(add|update|remove)|settings\.(update|regenerate)|show\.rename|poll\.(create|update|remove)|media\.remove|comp\.(layer\.(add|update|remove|move)|column\.(add|update|remove)|cell\.(set|create|move)|settings))$/;
 export const isEdit = (type) => EDIT.test(type || '');
 
 // Ce qui est restauré par « annuler » (pas le direct, ni les votes du public).
-const DOC_KEYS = ['show', 'cues', 'comp', 'outputs', 'settings', 'polls', 'media'];
+const DOC_KEYS = ['show', 'cues', 'comp', 'outputs', 'settings', 'polls', 'media', 'runlist'];
 export const docSnapshot = (s) => JSON.stringify(DOC_KEYS.map((k) => s[k]));
 
 const LABELS = {
@@ -19,6 +19,7 @@ const LABELS = {
   'poll.create': 'nouveau sondage', 'poll.update': 'sondage', 'poll.remove': 'suppression du sondage', 'media.remove': 'suppression du média',
   'comp.layer.add': 'ajout de calque', 'comp.layer.update': 'réglage du calque', 'comp.layer.remove': 'suppression de calque', 'comp.layer.move': 'ordre des calques',
   'comp.column.add': 'ajout de colonne', 'comp.column.update': 'colonne', 'comp.column.remove': 'suppression de colonne',
+  'runlist.add': 'nouvelle étape', 'runlist.update': 'étape du conducteur', 'runlist.remove': 'suppression d\'étape', 'runlist.move': 'ordre du conducteur',
   'comp.cell.set': 'case de la grille', 'comp.cell.create': 'nouveau clip', 'comp.cell.move': 'déplacement de clip', 'comp.settings': 'composition',
 };
 

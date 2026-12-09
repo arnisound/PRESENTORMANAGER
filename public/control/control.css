@@ -394,3 +394,26 @@ body.locked [data-act="add-layer"], body.locked [data-act="add-col"] { opacity: 
 .ext-t th { color: var(--muted); font-weight: 500; }
 .ext-t input:not([type=checkbox]) { width: 100%; }
 .tc-live { font: 600 16px ui-monospace, Menlo, monospace; }
+
+/* Conducteur (GO) */
+.go-btn { background: #15803d; border-color: #22c55e; color: #fff; max-width: 260px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.go-btn b { font-size: 14px; letter-spacing: .05em; } .go-btn small { font-weight: 500; opacity: .85; }
+.go-btn:disabled { background: #1f2937; border-color: var(--line); color: var(--muted); }
+.go-btn.auto { animation: perfBlink 0.6s steps(2) infinite; }
+@media (max-width: 1500px) { .go-btn small { display: none; } }
+.run-bar { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.go-big { background: #15803d; border-color: #22c55e; color: #fff; font-weight: 800; font-size: 22px; line-height: 1; padding: 12px 22px; border-radius: 10px; }
+.go-big:disabled { background: #1f2937; border-color: var(--line); color: var(--muted); }
+.run-next { flex: 1; display: flex; flex-direction: column; min-width: 0; } .run-next b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-list { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.rs { border: 1px solid var(--line); border-radius: 6px; background: #ffffff06; }
+.rs.standby { border-color: #22c55e; background: #22c55e18; } .rs.last { border-color: var(--live, #e11d48); } .rs.done { opacity: .55; }
+.rs-head { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; min-width: 0; }
+.rs-n { width: 22px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rs-name { font-weight: 600; white-space: nowrap; }
+.rs-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-follow { font-size: 11px; color: #fbbf24; }
+.rs-notes { padding: 0 8px 6px 38px; white-space: pre-wrap; }
+.rs-body { padding: 6px 8px 8px 38px; display: flex; flex-direction: column; gap: 6px; }
+.rs-body textarea { width: 100%; }
+.rs-act select { flex: 1; } .rs-act input { flex: 1; }
