@@ -2,7 +2,13 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="PresenThor">
+<meta name="theme-color" content="#0e0e10">
+<link rel="manifest" href="/control/manifest.json">
 <title>Régie — PresenThor</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
@@ -11,9 +17,8 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img class="brand-logo" src="/brand/logo-192.png" alt=""><span class="brand-txt"><span class="brand-name">PresenThor</span><a class="brand-by" href="https://arnisoundtools.com" target="_blank" rel="noopener">by arnisoundtools.com</a></span><span class="brand-sep"></span>
+  <div class="brand"><span class="brand-mark"><img class="brand-logo" src="/brand/logo-192.png" alt=""><span class="conn" id="conn" title="Connexion au serveur"></span></span><span class="brand-txt"><span class="brand-name">PresenThor</span><a class="brand-by" href="https://arnisoundtools.com" target="_blank" rel="noopener">by arnisoundtools.com</a></span><span class="brand-sep"></span>
     <input id="show-name" class="show-name" spellcheck="false" aria-label="Nom de l'événement"></div>
-  <span class="conn" id="conn">●</span>
   <span class="clients" id="clients"></span>
   <div class="spacer"></div>
   <div class="deck" id="deck" hidden>
@@ -41,7 +46,8 @@
   </div>
   <span class="tc" id="tc" hidden title="Timecode reçu (MTC / LTC)">--:--:--:--</span>
   <div class="clock" id="clock"></div>
-  <button class="btn" id="prefs-btn" title="Préférences">⚙ Préférences</button>
+  <button class="btn" id="devices-btn" title="Piloter depuis un iPad, une tablette ou un smartphone (QR code)">📱<span class="lbl"> iPad</span></button>
+  <button class="btn" id="prefs-btn" title="Préférences">⚙<span class="lbl"> Préférences</span></button>
 </header>
 
 <main class="layout">

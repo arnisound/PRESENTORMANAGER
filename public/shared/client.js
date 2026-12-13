@@ -191,7 +191,7 @@ export function slideLabel(dk, page) {
 
 // Mesures de performance de cet écran (images/s, images perdues des vidéos, mémoire),
 // envoyées au serveur toutes les 2 s pour le moniteur de la régie.
-export function startPerfReport(client) {
+export function startPerfReport(client, label = '') {
   let frames = 0, worst = 0, last = performance.now(), lastDropped = null;
   const loop = (t) => { frames++; worst = Math.max(worst, t - last); last = t; requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
@@ -209,7 +209,7 @@ export function startPerfReport(client) {
     const newDrops = lastDropped == null ? 0 : Math.max(0, dropped - lastDropped);
     lastDropped = dropped;
     const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
-    client.raw({ t: 'perf', perf: { fps, jank: Math.round(worst), drops: newDrops, videos, mem, w: innerWidth, h: innerHeight, hidden: document.hidden } });
+    client.raw({ t: 'perf', perf: { fps, jank: Math.round(worst), drops: newDrops, videos, mem, w: innerWidth, h: innerHeight, hidden: document.hidden, ...(label ? { label: String(label).slice(0, 60) } : {}) } });
     worst = 0;
   }, 2000);
 }

@@ -11,6 +11,7 @@ import { runTabHtml, bindRun } from './run-ui.js';
 import { ltTabHtml, bindLt } from './lt-ui.js';
 import { startExtControl, fmtTc } from './ext-control.js';
 import { openPrefs } from '/control/prefs.js';
+import { openDevices, devicesSync } from './devices-ui.js';
 import { guestStream, setReturnTracks } from '/shared/rtc.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -36,7 +37,7 @@ const LOOP_MODES = [['loop', 'Boucle'], ['once', 'Une fois (reste sur la fin)'],
 // Fenêtre détachée (« ?panel=public » ou « ?panel=live ») : un seul panneau, plein écran.
 const PANEL = new URLSearchParams(location.search).get('panel');
 const PANEL_NAMES = { run: 'Conducteur', lt: 'Bandeaux', ptz: 'Caméras PTZ', public: 'Public et visio', live: 'Direct', outputs: 'Sorties', media: 'Médias', sources: 'Sources', fx: 'Effets', settings: 'Infos' };
-if (PANEL) { document.body.classList.add('panel-mode'); document.title = (PANEL_NAMES[PANEL] || PANEL) + ' — PresenThor'; }
+if (PANEL) { document.body.classList.add('panel-mode'); document.title = (PANEL_NAMES[PANEL] || PANEL) + ' — PresenThor'; document.querySelector('.brand-name')?.setAttribute('data-panel', PANEL_NAMES[PANEL] || PANEL); }
 // Coordination entre la régie et ses fenêtres détachées (retour visio).
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('presenthor-regie') : null;
 
@@ -51,7 +52,7 @@ let info = { lan: [] };
 let outState = {};
 let voteUrl = '';
 
-const client = new Client({ role: 'control', onLevels: (m) => renderLevels(m), onPerf: (p) => renderPerf(p), onState, onStatus: (s) => { $('#conn').classList.toggle('on', s === 'online'); $('#conn').textContent = s === 'online' ? '● En ligne' : '● Hors ligne'; } });
+const client = new Client({ role: 'control', onLevels: (m) => renderLevels(m), onPerf: (p) => renderPerf(p), onState, onStatus: (s) => { const on = s === 'online'; $('#conn').classList.toggle('on', on); $('#conn').textContent = on ? '' : 'Hors ligne'; $('#conn').title = on ? 'Connecté au serveur' : 'Connexion au serveur perdue : reconnexion…'; } });
 const send = async (action) => {
   const r = await client.send(action);
   if (r?.error) toast(r.error);
@@ -832,20 +833,21 @@ function renderPerf(p) {
   const slow = p.screens.find((x) => x.role === 'output' && !x.hidden && x.fps && x.fps < 30);
   $('#check-btn')?.classList.toggle('perf-alert', !!slow);
 }
-startPerfReport(client);
+startPerfReport(client, PANEL ? 'Panneau ' + (PANEL_NAMES[PANEL] || PANEL) : !desktop && navigator.maxTouchPoints > 1 ? 'Régie (tablette)' : 'Régie');
 
+const devRerender = () => btab === 'settings' && renderBrowser();
 function tabSettings() {
-  const s = S.settings;
   const conv = info.converters || [];
-  return `<div class="box"><div class="box-head"><b>Performances en direct</b><a class="btn sm" href="/api/diagnostic${getPin() ? '?pin=' + encodeURIComponent(getPin()) : ''}" title="Fichier à joindre à une demande d'assistance">Rapport de diagnostic</a></div><div id="perf-box">${perfHtml(lastPerf)}</div></div>
-    ${field('Couleur d\'accent (sondages, bandeaux)', `<input type="color" data-set-field="accent" value="${esc(s.accent)}">`)}
-    ${field('NDI : adresses IP à interroger (si les sources n\'apparaissent pas)', `<input data-set-field="ndiExtraIps" value="${esc(s.ndiExtraIps || '')}" placeholder="192.168.1.20, 192.168.1.21">`)}
-    ${field('URL publique (serveur en ligne, pour le QR code de vote)', `<input type="url" data-set-field="publicUrl" value="${esc(s.publicUrl)}" placeholder="https://…">`)}
-    <div class="box"><div class="row"><img class="qr" data-qr="remote" alt=""><div><b>Télécommande smartphone</b><div class="link"></div></div></div></div>
-    <div class="box"><b>Conversion PowerPoint / Keynote</b><span class="hint">${conv.length ? 'Disponible via : ' + conv.map((c) => ({ libreoffice: 'LibreOffice', powerpoint: 'PowerPoint', keynote: 'Keynote' }[c])).join(', ') : 'Aucun logiciel trouvé : installez LibreOffice (gratuit, libreoffice.org) ou PowerPoint, ou importez vos présentations en PDF.'}</span></div>
-    <div class="box"><b>Réseau</b>${(info.lan || []).map((u) => `<div class="link">${esc(u)}</div>`).join('')}
-      <span class="hint">${info.pinRequired ? 'Régie protégée par code PIN.' : 'Régie non protégée (PRESENTHOR_PIN pour un usage en ligne).'}</span></div>
-    <div class="row"><a class="btn" href="/api/export${getPin() ? '?pin=' + encodeURIComponent(getPin()) : ''}">Exporter le show</a></div>`;
+  const pinQ = getPin() ? '?pin=' + encodeURIComponent(getPin()) : '';
+  return `<div class="box"><div class="box-head"><b>Performances en direct</b></div><div id="perf-box">${perfHtml(lastPerf)}</div></div>
+    <div class="box"><div class="box-head"><b>Piloter depuis un iPad ou un smartphone</b></div><div id="devices-box">${devicesSync(devRerender)}</div></div>
+    <div class="info-grid">
+      <div class="box"><b>Réseau</b>${(info.lan || []).map((u) => `<div class="link" translate="no">${esc(u)}</div>`).join('') || '<span class="hint">Aucune adresse réseau</span>'}
+        <span class="hint">${info.pinRequired ? 'Régie protégée par code PIN.' : 'Régie non protégée : à utiliser sur un réseau dédié.'}</span></div>
+      <div class="box"><b>Conversion PowerPoint / Keynote</b><span class="hint">${conv.length ? 'Disponible via : ' + conv.map((c) => ({ libreoffice: 'LibreOffice', powerpoint: 'PowerPoint', keynote: 'Keynote' }[c])).join(', ') : 'Aucun logiciel trouvé : installez LibreOffice (gratuit, libreoffice.org) ou PowerPoint, ou importez vos présentations en PDF.'}</span></div>
+      <div class="box"><b>Fichiers</b><span class="hint">Couleur, NDI, adresse publique : ⚙ Préférences.</span>
+        <div class="info-actions"><a class="btn sm" href="/api/export${pinQ}">Exporter le show</a><a class="btn sm" href="/api/diagnostic${pinQ}" title="Fichier à joindre à une demande d'assistance">Rapport de diagnostic</a></div></div>
+    </div>`;
 }
 
 function fillQr(el) {
@@ -966,6 +968,7 @@ document.addEventListener('click', async (e) => {
     'guest-copy': () => navigator.clipboard.writeText(guestLink()).then(() => toast('Lien invité copié')),
     'scene-edit': () => c && openSceneEditor({ getState: () => S, send, cueId: c.id, client }),
     popout: () => {
+      if (desktop?.openPanel) return desktop.openPanel(btab);
       const w = window.open(`/control/?panel=${btab}`, 'presenthor_' + btab, 'width=980,height=900');
       if (!w) toast('Fenêtre bloquée par le navigateur : autorisez les fenêtres pop-up.');
     },
@@ -1225,6 +1228,7 @@ $('#prefs-btn').onclick = () => openPrefs({ getState: () => S, send, info, toast
 const undo = async (dir) => { const r = await client.send({ type: dir < 0 ? 'undo' : 'redo' }); toast(r?.error || (dir < 0 ? 'Annulé : ' : 'Rétabli : ') + (r?.label || '')); };
 $('#undo').onclick = () => undo(-1);
 $('#redo').onclick = () => undo(1);
+$('#devices-btn').onclick = () => openDevices();
 $('#check-btn').onclick = () => openCheck({ send, toast, onResult: (r) => { $('#check-btn').dataset.level = r.errors ? 'error' : r.warnings ? 'warn' : 'ok'; } });
 $('#lock-btn').onclick = () => {
   const on = !S.live.locked;
@@ -1664,4 +1668,27 @@ function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg; t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms);
+}
+
+// ------------------------------------------------------------------ iPad / tablette
+// Appui long = clic droit (menus des cases et des colonnes), et l'écran ne se met
+// pas en veille tant que la régie est ouverte.
+if (navigator.maxTouchPoints > 0) {
+  let lp = null, swallow = false;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || !e.target.closest('.cell, .colhead')) return;
+    const { clientX: x, clientY: y, target } = e;
+    clearTimeout(lp?.t);
+    lp = { x, y, t: setTimeout(() => { swallow = true; target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })); }, 550) };
+  }, { passive: true });
+  const cancel = (e) => { if (lp && (e.type !== 'pointermove' || Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10)) { clearTimeout(lp.t); lp = null; } };
+  for (const ev of ['pointerup', 'pointercancel', 'pointermove']) document.addEventListener(ev, cancel, { passive: true });
+  document.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  if (!desktop && 'wakeLock' in navigator) {
+    let lock = null;
+    const keep = () => { if (document.visibilityState === 'visible' && !lock) navigator.wakeLock.request('screen').then((l) => { lock = l; l.addEventListener('release', () => { lock = null; }); }).catch(() => {}); };
+    keep();
+    document.addEventListener('visibilitychange', keep);
+    document.addEventListener('pointerdown', keep, { once: true });
+  }
 }

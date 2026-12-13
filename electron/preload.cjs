@@ -137,6 +137,7 @@ contextBridge.exposeInMainWorld('presenthor', {
   ndi,
   listDisplays: () => ipcRenderer.invoke('displays:list'),
   openOutput: (id, displayId) => ipcRenderer.invoke('output:open', id, displayId),
+  openPanel: (name) => ipcRenderer.invoke('panel:open', name),
   closeOutput: (id) => ipcRenderer.invoke('output:close', id),
   identifyDisplays: () => ipcRenderer.invoke('displays:identify'),
   onDisplaysChanged: (fn) => ipcRenderer.on('displays:changed', (e, list) => fn(list)),

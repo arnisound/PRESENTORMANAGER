@@ -417,7 +417,7 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     const now = Date.now();
     lastPerf = {
       server: stats.sample(),
-      screens: [...clients].filter((c) => c.perf && now - c.perf.at < 10000).map((c) => ({ cid: c.cid, role: c.role, outputId: c.outputId, name: store.state.outputs.find((o) => o.id === c.outputId)?.name || (c.role === 'control' ? 'Régie' : c.role), ...c.perf })),
+      screens: [...clients].filter((c) => c.perf && now - c.perf.at < 10000).map((c) => ({ cid: c.cid, role: c.role, outputId: c.outputId, name: store.state.outputs.find((o) => o.id === c.outputId)?.name || (c.role === 'control' ? (typeof c.perf.label === 'string' && c.perf.label) || 'Régie' : c.role), ...c.perf })),
       osc: osc.status(),
     };
     const msg = JSON.stringify({ t: 'perf', perf: lastPerf });

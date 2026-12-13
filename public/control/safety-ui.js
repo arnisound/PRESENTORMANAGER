@@ -5,7 +5,7 @@ import { esc, getPin } from '/shared/client.js';
 const withPin = (url) => url + (getPin() ? (url.includes('?') ? '&' : '?') + 'pin=' + encodeURIComponent(getPin()) : '');
 const api = (url, opts = {}) => fetch(url, { ...opts, headers: { 'x-pin': getPin(), ...(opts.headers || {}) } }).then(async (r) => ({ ok: r.ok, ...(await r.json().catch(() => ({}))) }));
 
-function modal(cls, title, hint = '') {
+export function modal(cls, title, hint = '') {
   const root = document.createElement('div');
   root.className = 'modal';
   root.innerHTML = `<div class="modal-box ${cls}"><header class="modal-head"><b>${title}</b>${hint ? `<span class="hint">${hint}</span>` : ''}<div class="spacer"></div><span class="mh-tools"></span><button class="btn primary" data-close>Fermer</button></header><div class="modal-main"></div></div>`;

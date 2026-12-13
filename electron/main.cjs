@@ -30,11 +30,90 @@ let recorder;
 let updater;
 let control;
 const outputs = new Map(); // outputId -> BrowserWindow
+const panels = new Map(); // nom du panneau détaché -> BrowserWindow
+let quitting = false;
+const PANEL_LABELS = { media: 'Médias', sources: 'Sources', fx: 'Effets', outputs: 'Sorties', public: 'Public et visio', live: 'Direct', lt: 'Bandeaux', run: 'Conducteur', ptz: 'Caméras PTZ', settings: 'Infos' };
 const prefsFile = () => path.join(app.getPath('userData'), 'desktop.json');
-let prefs = { outputs: {}, globalClicker: false };
+let prefs = { outputs: {}, panels: {}, control: {}, globalClicker: false };
 
-function loadPrefs() { try { prefs = { ...prefs, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch {} }
-function savePrefs() { fs.writeFileSync(prefsFile(), JSON.stringify(prefs, null, 1)); }
+function loadPrefs() { try { prefs = { ...prefs, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch {} prefs.panels ||= {}; prefs.control ||= {}; }
+function savePrefs() { try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs, null, 1)); } catch {} }
+
+// ------------------------------------------------------------ fenêtres de la régie
+// La régie et ses panneaux détachés retrouvent leur place et leur taille d'une
+// session à l'autre ; une fenêtre restée sur un écran débranché revient à l'écran.
+const visibleOn = (b) => !!b && screen.getAllDisplays().some(({ workArea: a }) =>
+  b.x < a.x + a.width - 60 && b.x + b.width > a.x + 60 && b.y < a.y + a.height - 40 && b.y + 30 > a.y);
+function rememberBounds(win, slot) {
+  let t;
+  const save = () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      if (win.isDestroyed() || win.isMinimized()) return;
+      const p = slot();
+      p.maximized = win.isMaximized();
+      if (!p.maximized && !win.isFullScreen()) p.bounds = win.getNormalBounds();
+      savePrefs();
+    }, 400);
+  };
+  for (const ev of ['move', 'resize', 'maximize', 'unmaximize']) win.on(ev, save);
+}
+function placeOn(win, area, i = 0) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isFullScreen()) win.setFullScreen(false);
+  if (win.isMaximized()) win.unmaximize();
+  const b = win.getBounds();
+  const width = Math.min(b.width, area.width), height = Math.min(b.height, area.height);
+  const off = Math.min(i * 36, Math.max(0, area.width - width), Math.max(0, area.height - height));
+  win.setBounds({ x: area.x + Math.round((area.width - width) / 2) + off, y: area.y + Math.round((area.height - height) / 2) + off, width, height });
+}
+// Fenêtres perdues (écran débranché, changement de résolution) : ramenées à l'écran.
+function rescueWindows() {
+  const area = screen.getPrimaryDisplay().workArea;
+  [control, ...panels.values()].forEach((w, i) => { if (w && !w.isDestroyed() && !visibleOn(w.getBounds())) placeOn(w, area, i); });
+}
+// Menu Fenêtre : toutes les fenêtres de régie en cascade sur l'écran de la régie.
+function gatherWindows() {
+  const area = control && !control.isDestroyed() ? screen.getDisplayMatching(control.getBounds()).workArea : screen.getPrimaryDisplay().workArea;
+  [control, ...panels.values()].forEach((w, i) => { placeOn(w, area, i); w?.show(); });
+  control?.focus();
+}
+function routeWindowOpen(win) {
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(server.url + '/output/')) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: '#000' } };
+    // Panneaux détachés : une seule fenêtre par panneau, gérée ici.
+    const m = url.startsWith(server.url + '/control/?') && new URL(url).searchParams.get('panel');
+    if (m) { openPanel(m); return { action: 'deny' }; }
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+function openPanel(name, { focus = true } = {}) {
+  if (!PANEL_LABELS[name]) return false;
+  const ex = panels.get(name);
+  if (ex && !ex.isDestroyed()) { if (ex.isMinimized()) ex.restore(); ex.show(); ex.focus(); return true; }
+  const p = (prefs.panels[name] ||= {});
+  const b = visibleOn(p.bounds) ? p.bounds : null;
+  const win = new BrowserWindow({
+    title: PANEL_LABELS[name] + ' — PresenThor', width: 980, height: 900, minWidth: 420, minHeight: 320, ...(b || {}),
+    show: false, autoHideMenuBar: true, backgroundColor: '#0a0a0b', icon: ICON,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: false, webviewTag: true, backgroundThrottling: false },
+  });
+  win.once('ready-to-show', () => { if (p.maximized) win.maximize(); if (focus) win.show(); else win.showInactive(); });
+  win.loadURL(`${server.url}/control/?panel=${encodeURIComponent(name)}`);
+  guardWindow(win, 'panneau ' + name);
+  routeWindowOpen(win);
+  rememberBounds(win, () => (prefs.panels[name] ||= {}));
+  win.on('closed', () => {
+    if (panels.get(name) === win) panels.delete(name);
+    if (!quitting) { (prefs.panels[name] ||= {}).open = false; savePrefs(); buildMenu(); }
+  });
+  panels.set(name, win);
+  p.open = true;
+  savePrefs();
+  buildMenu();
+  return true;
+}
 
 function displayList() {
   const primary = screen.getPrimaryDisplay().id;
@@ -165,7 +244,17 @@ function buildMenu() {
       { type: 'checkbox', label: 'Télécommande globale (PageUp/PageDown même hors focus)', checked: prefs.globalClicker, click: (i) => setGlobalClicker(i.checked) },
     ] },
     { role: 'viewMenu', label: 'Affichage' },
-    { role: 'windowMenu', label: 'Fenêtre' },
+    { label: 'Fenêtre', submenu: [
+      { label: 'Régie', accelerator: 'CommandOrControl+0', click: () => { if (control?.isMinimized()) control.restore(); control?.show(); control?.focus(); } },
+      { type: 'separator' },
+      ...Object.entries(PANEL_LABELS).map(([k, l]) => ({ label: 'Panneau ' + l, type: 'checkbox', checked: panels.has(k), click: () => { openPanel(k); buildMenu(); } })),
+      { type: 'separator' },
+      { label: 'Ramener toutes les fenêtres sur l\'écran de la régie', accelerator: 'CommandOrControl+Alt+0', click: gatherWindows },
+      { label: 'Fermer les panneaux détachés', enabled: panels.size > 0, click: () => [...panels.values()].forEach((w) => w.close()) },
+      { type: 'separator' },
+      { role: 'minimize', label: 'Réduire' },
+      ...(isMac ? [{ role: 'zoom', label: 'Agrandir' }, { type: 'separator' }, { role: 'front', label: 'Tout ramener au premier plan' }] : []),
+    ] },
     { label: 'Aide', submenu: [
       { label: 'À propos de PresenThor', click: () => app.showAboutPanel() },
       { label: 'Rechercher des mises à jour…', click: () => updater?.check().then(() => { const u = server.store.state.appUpdate; dialog.showMessageBox({ message: u?.state === 'none' ? `PresenThor ${app.getVersion()} est à jour.` : u?.state === 'error' ? 'Impossible de vérifier les mises à jour.' : `Nouvelle version ${u?.version} : voir le bandeau de la régie.`, detail: u?.error || '' }); }).catch(() => {}) },
@@ -214,6 +303,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('displays:list', () => displayList());
   ipcMain.handle('output:open', (e, id, displayId) => openOutput(id, displayId));
+  ipcMain.handle('panel:open', (e, name) => openPanel(String(name)));
   ipcMain.handle('output:close', (e, id) => closeOutput(id));
   ipcMain.handle('output:fullscreen', (e, mode, id) => {
     const win = id ? outputs.get(id) : BrowserWindow.fromWebContents(e.sender);
@@ -274,20 +364,24 @@ app.whenReady().then(async () => {
   app.setAboutPanelOptions({ applicationName: 'PresenThor', applicationVersion: app.getVersion(), iconPath: ICON, copyright: '© ' + new Date().getFullYear() + ' arnisoundtools.com', website: 'https://arnisoundtools.com', authors: ['arnisoundtools.com'] });
   if (process.platform === 'darwin') app.dock?.setIcon(ICON);
   buildMenu();
+  const cb = visibleOn(prefs.control.bounds) ? prefs.control.bounds : null;
   control = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 1000, minHeight: 640, title: 'PresenThor', backgroundColor: '#0a0a0b', icon: ICON,
+    width: 1440, height: 900, ...(cb || {}), minWidth: 1000, minHeight: 640, title: 'PresenThor', backgroundColor: '#0a0a0b', icon: ICON,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), backgroundThrottling: false, sandbox: false, webviewTag: true },
   });
   guardWindow(control, 'régie');
   control.loadURL(server.url + '/control/');
   control.on('closed', () => { control = null; app.quit(); });
-  control.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(server.url + '/output/')) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: '#000' } };
-    // Panneaux détachés de la régie (Public, Direct…) : fenêtres de l'app, déplaçables sur un autre écran.
-    if (url.startsWith(server.url + '/control/?panel=')) return { action: 'allow', overrideBrowserWindowOptions: { width: 980, height: 900, autoHideMenuBar: true, backgroundColor: '#0a0a0b', icon: ICON, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: false, webviewTag: true, backgroundThrottling: false } } };
-    shell.openExternal(url);
-    return { action: 'deny' };
+  routeWindowOpen(control);
+  rememberBounds(control, () => prefs.control);
+  if (prefs.control.maximized) control.maximize();
+  control.on('close', () => { quitting = true; });
+  // Panneaux détachés de la dernière session, rouverts à leur place.
+  control.webContents.once('did-finish-load', () => {
+    for (const [k, p] of Object.entries(prefs.panels)) if (p.open) openPanel(k, { focus: false });
   });
+  screen.on('display-removed', () => setTimeout(rescueWindows, 300));
+  screen.on('display-metrics-changed', () => setTimeout(rescueWindows, 300));
 
   // Rouvre les sorties de la dernière session sur leurs écrans.
   const present = new Set(screen.getAllDisplays().map((d) => d.id));
@@ -299,4 +393,4 @@ app.whenReady().then(async () => {
 
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { ndiOut?.stopAll(); recorder?.stopAll(); server?.store.save(); });
+app.on('before-quit', () => { quitting = true; ndiOut?.stopAll(); recorder?.stopAll(); server?.store.save(); });
