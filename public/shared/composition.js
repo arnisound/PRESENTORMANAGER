@@ -2,7 +2,7 @@
 // et mélangés en temps réel — opacité, mode de fusion, transformation, effets,
 // masque. Chaque calque garde le rendu "sans coupure" (préparation puis fondu).
 import { deckOf, origSlide, slideLabel } from './client.js';
-import { Stage, describe, effectsCss, transformCss, MASK_CSS, clipGain, masterGain } from './renderer.js';
+import { Stage, describe, effectsCss, transformCss, MASK_CSS, clipGain, masterGain, layerCropCss } from './renderer.js';
 
 export class CompositionView {
   /**
@@ -71,13 +71,16 @@ export class CompositionView {
       }
       const hidden = !this.opts.only && (layer.bypass || (solo && !layer.solo));
       const fx = effectsCss(layer.effects);
+      const lcrop = layerCropCss(layer.crop);
       Object.assign(L.el.style, {
         zIndex: i + 1,
         opacity: hidden ? 0 : (layer.opacity ?? 1) * (this.opts.only ? 1 : comp.master ?? 1),
         mixBlendMode: layer.blend || 'normal',
-        transform: transformCss(layer.transform, fx.transform),
+        transform: [transformCss(layer.transform, fx.transform), lcrop.transform].filter(Boolean).join(' '),
         filter: fx.filter,
         clipPath: MASK_CSS[layer.mask] || '',
+        maskImage: lcrop.mask, webkitMaskImage: lcrop.mask,
+        maskComposite: lcrop.mask ? 'intersect' : '', webkitMaskComposite: lcrop.mask ? 'source-in' : '',
       });
       const cueId = live.active?.[layer.id];
       const desc = cueId ? describe(state, { cueId, slide: live.slides?.[cueId] || 1 }) : { key: 'none', type: 'black' };

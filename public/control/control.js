@@ -352,7 +352,7 @@ function renderTransport() {
 // Curseur : glisser (Maj = plus fin), molette pour ajuster, case pour saisir la valeur exacte,
 // double-clic sur le libellé = valeur par défaut.
 const DEFAULTS = { opacity: 1, volume: 1, gainDb: 0, master: 1, speed: 1, 'transform.x': 0, 'transform.y': 0, 'transform.scale': 1, 'transform.rotate': 0,
-  'crop.t': 0, 'crop.b': 0, 'crop.l': 0, 'crop.r': 0, 'crop.feather': 0, 'key.similarity': 40, 'key.smoothness': 8, 'key.spill': 10 };
+  'crop.t': 0, 'crop.b': 0, 'crop.l': 0, 'crop.r': 0, 'crop.feather': 0, 'frame.width': 0.6, 'frame.radius': 0, 'frame.shadow': 0, 'frame.pad': 0, 'frame.angle': 135, 'key.similarity': 40, 'key.smoothness': 8, 'key.spill': 10 };
 // Niveau sonore en dB (0 = niveau d'origine, +12 = gain) ; anciens volumes linéaires convertis.
 const toDb = (o) => (o?.gainDb != null ? +o.gainDb : o?.volume != null && o.volume < 1 ? Math.max(-60, Math.round(20 * Math.log10(Math.max(o.volume, 0.001)) * 2) / 2) : 0);
 function sliderRow(label, bind, value, min, max, step, unit = '') {
@@ -376,6 +376,48 @@ function transitionBlock(l) {
       ${type === 'dip' ? field('Couleur du passage', `<input type="color" data-trans="color" value="${esc(t.color || '#000000')}">`) : '<span></span>'}</div>
     ${check('Le son suit la transition (fondu croisé audio)', 'data-trans="audio"', t.audio !== false)}
     <span class="hint">S'applique à chaque changement de clip sur ce calque. Pour tous les nouveaux calques : Préférences → Lecture.</span></div>`;
+}
+// Rognage (clip ou calque entier).
+function cropBlock(target, cr = {}, withFill = true) {
+  const opt = (k) => `data-crop-opt="${k}" data-crop-target="${target}"`;
+  return `<div class="box"><div class="box-head"><b>Rogner${target === 'layer' ? ' le calque' : ''}</b>
+      ${withFill ? `<select ${opt('mode')}>${sel_([['', 'Découper (l\'image reste en place)'], ['fill', 'Recadrer et agrandir pour remplir']], cr.mode || '')}</select>` : ''}</div>
+    ${sliderRow('Haut', target + ':crop.t', cr.t || 0, 0, 49, 0.5, '%')}${sliderRow('Bas', target + ':crop.b', cr.b || 0, 0, 49, 0.5, '%')}
+    ${sliderRow('Gauche', target + ':crop.l', cr.l || 0, 0, 49, 0.5, '%')}${sliderRow('Droite', target + ':crop.r', cr.r || 0, 0, 49, 0.5, '%')}
+    ${sliderRow('Adoucir les bords', target + ':crop.feather', cr.feather || 0, 0, 25, 0.5, '%')}
+    <div class="row wrap">${check('Lier haut et bas', opt('linkV'), cr.linkV)}${check('Lier gauche et droite', opt('linkH'), cr.linkH)}
+      <span class="spacer"></span><button class="btn sm" data-act="crop-reset" data-target="${target}">Annuler le rognage</button></div></div>`;
+}
+// Encadrement : modèles prêts à l'emploi, puis réglages fins.
+const FRAME_PRESETS = {
+  fin: ['Fin blanc', { style: 'solid', width: 0.4, radius: 0, shadow: 3, pad: 0, color: '#ffffff', place: 'outside' }],
+  epais: ['Épais couleur', { style: 'solid', width: 1.2, radius: 2, shadow: 4, pad: 0, color: null, place: 'outside' }],
+  arrondi: ['Arrondi ombré', { style: 'solid', width: 0.3, radius: 6, shadow: 6, pad: 0, color: '#ffffff', place: 'outside' }],
+  double: ['Double', { style: 'double', width: 1, radius: 0, shadow: 2, pad: 0, color: '#ffffff', place: 'outside' }],
+  degrade: ['Dégradé', { style: 'gradient', width: 0.8, radius: 3, shadow: 4, pad: 0, color: null, color2: '#2563eb', place: 'outside' }],
+  neon: ['Néon', { style: 'neon', width: 0.35, radius: 3, shadow: 0, pad: 0, color: '#22d3ee', place: 'outside' }],
+  polaroid: ['Photo (passe-partout)', { style: 'solid', width: 0, radius: 0.5, shadow: 5, pad: 1.4, matte: '#ffffff', place: 'outside' }],
+  tv: ['Écran TV', { style: 'solid', width: 1.4, radius: 4, shadow: 6, pad: 0, color: '#18181b', place: 'outside' }],
+};
+function frameBlock(c) {
+  const fr = c.frame || {};
+  const opt = (k) => `data-frame-opt="${k}"`;
+  const col = (k, d, title) => `<input type="color" ${opt(k)} value="${esc(fr[k] || d)}" title="${title}" style="width:46px;height:28px;padding:2px">`;
+  return `<div class="box"><div class="box-head"><b>Encadrement</b>${check('Activer', opt('on'), fr.on)}</div>
+    <div class="row wrap frame-presets">${Object.entries(FRAME_PRESETS).map(([k, [lab]]) => `<button class="btn sm" data-act="frame-preset" data-p="${k}">${lab}</button>`).join('')}</div>
+    ${fr.on ? `<div class="row wrap">
+        <select ${opt('style')} title="Style de la bordure">${sel_([['solid', 'Trait plein'], ['double', 'Double trait'], ['dashed', 'Pointillés'], ['gradient', 'Dégradé'], ['neon', 'Néon (lumineux)']], fr.style || 'solid')}</select>
+        ${col('color', '#ffffff', 'Couleur')}${fr.style === 'gradient' ? col('color2', '#2563eb', 'Seconde couleur du dégradé') : ''}
+        <select ${opt('place')} title="Bordure autour de l'image ou posée dessus">${sel_([['outside', 'Autour de l\'image'], ['inside', 'Sur l\'image (plein écran)']], fr.place || 'outside')}</select></div>
+      ${sliderRow('Épaisseur', 'clip:frame.width', fr.width ?? 0.6, 0, 10, 0.05, '%')}
+      ${sliderRow('Arrondi', 'clip:frame.radius', fr.radius || 0, 0, 50, 0.5, '%')}
+      ${sliderRow('Ombre', 'clip:frame.shadow', fr.shadow || 0, 0, 10, 0.5)}
+      ${sliderRow('Passe-partout', 'clip:frame.pad', fr.pad || 0, 0, 10, 0.1, '%')}
+      ${fr.pad ? `<div class="row">Couleur du passe-partout ${col('matte', '#ffffff', 'Couleur du passe-partout')}</div>` : ''}
+      ${fr.style === 'gradient' ? sliderRow('Angle du dégradé', 'clip:frame.angle', fr.angle ?? 135, 0, 360, 5, '°') : ''}
+      <div class="row wrap"><input ${opt('label')} value="${esc(fr.label || '')}" placeholder="Étiquette (ex. nom de l'intervenant)" style="flex:1;min-width:160px">
+        <select ${opt('labelPos')}>${sel_([['bottom', 'En bas'], ['top', 'En haut']], fr.labelPos || 'bottom')}</select></div>
+      <span class="hint">Épaisseurs en % de l'écran : le cadre garde la même finesse si l'image est réduite (Position / taille).</span>` : '<span class="hint">Choisissez un modèle ou cochez « Activer ».</span>'}</div>`;
 }
 function transformBlock(target, t = {}) {
   return `<div class="box"><b>Position / taille</b>
@@ -422,6 +464,7 @@ function renderProps(force = false) {
           ${S.outputs.map((o) => check(`Écran « ${esc(o.name)} »`, `data-route="${o.id}"`, (l.auxOutputs || []).includes(o.id))).join('')}
           <span class="hint">Cochez un écran pour y envoyer ce calque. Décochez « Composition principale » pour qu'il n'apparaisse QUE sur ces écrans (sortie AUX : logo latéral, retour particulier…). Une sortie réglée sur « AUX » n'affiche que les calques qui lui sont envoyés.</span></div>
         ${transformBlock('layer', l.transform)}
+        ${cropBlock('layer', l.crop)}
         ${effectsBlock('layer', l.effects, l.mask)}
         <div class="row"><button class="btn sm" data-act="layer-up">Monter ▲</button><button class="btn sm" data-act="layer-down">Descendre ▼</button>
           <span class="spacer"></span><button class="btn sm danger" data-act="layer-remove">Supprimer le calque</button></div>`;
@@ -542,16 +585,7 @@ function clipProps() {
   if (['video', 'image', 'slides', 'camera', 'ndi', 'web', 'scene'].includes(c.type)) {
     h += field('Cadrage', `<select ${f('fit')}>${sel_([['', 'Entier (bandes noires)'], ['cover', 'Remplir (recadré)'], ['fill', 'Étirer']], c.fit || '')}</select>`);
   }
-  if (!['audio', 'black', 'color'].includes(c.type)) {
-    const cr = c.crop || {};
-    h += `<div class="box"><div class="box-head"><b>Rogner</b>
-        <select data-crop-opt="mode">${sel_([['', 'Découper (l\'image reste en place)'], ['fill', 'Recadrer et agrandir pour remplir']], cr.mode || '')}</select></div>
-      ${sliderRow('Haut', 'clip:crop.t', cr.t || 0, 0, 49, 0.5, '%')}${sliderRow('Bas', 'clip:crop.b', cr.b || 0, 0, 49, 0.5, '%')}
-      ${sliderRow('Gauche', 'clip:crop.l', cr.l || 0, 0, 49, 0.5, '%')}${sliderRow('Droite', 'clip:crop.r', cr.r || 0, 0, 49, 0.5, '%')}
-      ${sliderRow('Adoucir les bords', 'clip:crop.feather', cr.feather || 0, 0, 25, 0.5, '%')}
-      <div class="row wrap">${check('Lier haut et bas', 'data-crop-opt="linkV"', cr.linkV)}${check('Lier gauche et droite', 'data-crop-opt="linkH"', cr.linkH)}
-        <span class="spacer"></span><button class="btn sm" data-act="crop-reset">Annuler le rognage</button></div></div>`;
-  }
+  if (c.type !== 'audio') h += cropBlock('clip', c.crop, !['color', 'black', 'title', 'poll', 'qa', 'qr', 'scene'].includes(c.type)) + frameBlock(c);
   if (['video', 'image', 'camera', 'ndi', 'guest', 'window'].includes(c.type)) {
     const k = c.key || {};
     h += `<div class="box"><div class="box-head"><b>Incrustation (fond vert)</b>${check('Activer', 'data-key-opt="on"', k.on)}</div>
@@ -975,7 +1009,17 @@ document.addEventListener('click', async (e) => {
     'panel-fullscreen': () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})),
     'tl-mark': () => { const pos = c && clipPosition(c); if (pos == null) return toast('Lancez le clip (ou sélectionnez-le pour l\'aperçu) pour marquer la position'); send({ type: 'cue.update', id: c.id, patch: { [b.dataset.k]: Math.round(pos * 100) / 100 } }); },
     'tl-reset': () => c && send({ type: 'cue.update', id: c.id, patch: { inPoint: 0, outPoint: null, fadeIn: 0, fadeOut: 0 } }),
-    'crop-reset': () => c && send({ type: 'cue.update', id: c.id, patch: { crop: { ...(c.crop || {}), t: 0, r: 0, b: 0, l: 0, feather: 0 } } }),
+    'crop-reset': () => {
+      const z = { t: 0, r: 0, b: 0, l: 0, feather: 0 };
+      if (b.dataset.target === 'layer') return selLayerId && send({ type: 'comp.layer.update', id: selLayerId, patch: { crop: z } });
+      if (c) send({ type: 'cue.update', id: c.id, patch: { crop: z } });
+    },
+    'frame-preset': () => {
+      if (!c) return;
+      const p = { ...FRAME_PRESETS[b.dataset.p][1], on: true };
+      if (p.color === null) p.color = S.settings.accent || '#c48626';
+      send({ type: 'cue.update', id: c.id, patch: { frame: p } });
+    },
     'key-color': () => c && send({ type: 'cue.update', id: c.id, patch: { key: { ...(c.key || {}), on: true, color: b.dataset.color } } }),
     'key-pick': async () => {
       if (!c) return;
@@ -1064,13 +1108,13 @@ const pendingBound = new Map();
 let boundRaf = 0;
 function sendBound(bind, v) {
   const [target, path] = bind.split(':');
-  const cr = target === 'clip' && path.startsWith('crop.') ? selCue()?.crop : null;
+  const cr = (target === 'clip' || target === 'layer') && path.startsWith('crop.') ? targetObj(target)?.crop : null;
   const twin = cr && ((cr.linkV && { 'crop.t': 'crop.b', 'crop.b': 'crop.t' }[path]) || (cr.linkH && { 'crop.l': 'crop.r', 'crop.r': 'crop.l' }[path]));
   if (twin && !sendBound.linking) {
     // Côté opposé lié : même valeur, curseur et case mis à jour.
     sendBound.linking = true;
-    for (const el of document.querySelectorAll(`[data-bind="clip:${twin}"]`)) el.value = el.type === 'number' ? fmt2(v) : v;
-    sendBound('clip:' + twin, v);
+    for (const el of document.querySelectorAll(`[data-bind="${target}:${twin}"]`)) el.value = el.type === 'number' ? fmt2(v) : v;
+    sendBound(target + ':' + twin, v);
     sendBound.linking = false;
   }
   const obj = targetObj(target);
@@ -1173,6 +1217,20 @@ document.addEventListener('change', (e) => {
     return send({ type: 'comp.layer.update', id: l.id, patch: { auxOutputs: [...aux] } });
   }
   if (el.dataset.ret) return applyReturn(el.dataset.ret, el.value);
+  if (el.dataset.cropOpt && el.dataset.cropTarget === 'layer') {
+    const l = layerById(selLayerId);
+    if (!l) return;
+    return send({ type: 'comp.layer.update', id: l.id, patch: { crop: { [el.dataset.cropOpt]: el.type === 'checkbox' ? el.checked : el.value } } });
+  }
+  if (el.dataset.frameOpt) {
+    const c = selCue();
+    if (!c) return;
+    const k = el.dataset.frameOpt;
+    const patch = { [k]: el.type === 'checkbox' ? el.checked : el.value };
+    // Première activation : un cadre fin blanc par défaut.
+    if (k === 'on' && el.checked && !c.frame) Object.assign(patch, FRAME_PRESETS.fin[1], { color: '#ffffff' });
+    return send({ type: 'cue.update', id: c.id, patch: { frame: patch } });
+  }
   if (el.dataset.cropOpt || el.dataset.keyOpt) {
     const c = selCue();
     if (!c) return;

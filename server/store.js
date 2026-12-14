@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep } from './comp.js';
+import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep, cleanCrop, cleanFrame } from './comp.js';
 import { History, Backups } from './safety.js';
 import { License } from './license.js';
 import { toAction } from '../public/shared/commands.js';
@@ -418,6 +418,8 @@ export class Store {
         if (typeof patch.url === 'string') patch.url = normalizeUrl(patch.url);
         if (patch.gainDb != null) patch.gainDb = Math.max(-60, Math.min(12, +patch.gainDb || 0));
         if (patch.ptz) patch.ptz = sanitizePtz({ ...cue.ptz, ...patch.ptz });
+        if (patch.crop) patch.crop = cleanCrop({ ...cue.crop, ...patch.crop });
+        if (patch.frame) patch.frame = cleanFrame({ ...cue.frame, ...patch.frame });
         if (patch.speed != null) {
           // Changement de vitesse en cours de lecture : on garde la position du clip
           // (temps de lecture recalé), la vidéo accélère ou ralentit sans sauter.

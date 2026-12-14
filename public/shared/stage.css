@@ -101,6 +101,11 @@ blockquote { font-size: 4.6cqw; font-weight: 650; line-height: 1.25; margin: 0; 
 .layer .slide-box canvas { object-view-box: var(--crop, none); object-fit: contain; }
 .layer .web-view, .layer iframe { transform-origin: 0 0; transform: var(--web-crop, none); }
 .layer { overflow: hidden; }
+/* Encadrement des clips : le cadre peut déborder de l'image (incrustations réduites). */
+.layer.framed { overflow: visible; }
+.clip-frame-bg, .clip-frame { position: absolute; pointer-events: none; box-sizing: border-box; }
+.clip-frame { z-index: 5; }
+.clip-frame-label { position: absolute; padding: .25em .7em; font: 700 1em/1.2 system-ui, sans-serif; white-space: nowrap; max-width: 90%; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 /* Page web : message d'erreur de chargement */
 .web-error { position: absolute; inset: auto 4% 6% 4%; background: rgba(127,29,29,.92); color: #fff; padding: 1.5cqh 2cqw; border-radius: 1cqh;
   display: flex; flex-direction: column; gap: .5cqh; font: 500 clamp(10px, 1.6cqw, 22px) system-ui, sans-serif; z-index: 3; }

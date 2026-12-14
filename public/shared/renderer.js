@@ -1125,20 +1125,32 @@ function applyClipStyle(el, cue) {
 
 // Rognage. « Découper » (par défaut) : les bords sont masqués, l'image reste en place
 // et à la même taille. « Remplir » : la partie gardée est agrandie pour remplir le cadre.
+// Encadrement : bordure, arrondi, ombre, passe-partout et étiquette, calés sur la
+// partie réellement visible de l'image (hors bandes noires, après rognage).
+const MEDIA_SEL = '.slide-box, canvas.keyed, video, img, canvas.fit, webview, iframe';
 function applyCrop(el, cue) {
   el._cropCue = cue;
   const c = cue.crop || {};
+  const fr = cue.frame?.on && cue.type !== 'audio' ? cue.frame : null;
   const crop = c.t || c.r || c.b || c.l;
   const fill = crop && c.mode === 'fill';
-  el.style.setProperty('--crop', fill ? `inset(${c.t || 0}% ${c.r || 0}% ${c.b || 0}% ${c.l || 0}%)` : 'none');
-  // Masque « découper » calculé sur la zone réellement occupée par l'image (hors bandes noires).
-  if (crop && !fill) {
-    const t = el.querySelector('.slide-box, canvas.keyed, video, img, canvas.fit, webview, iframe');
-    const W = el.offsetWidth, H = el.offsetHeight;
-    if (t && W && H) {
-      let x = t.offsetLeft, y = t.offsetTop, w = t.offsetWidth, h = t.offsetHeight;
-      const nw = t.videoWidth || t.naturalWidth || (t.tagName === 'CANVAS' ? t.width : 0);
-      const nh = t.videoHeight || t.naturalHeight || (t.tagName === 'CANVAS' ? t.height : 0);
+  const t = ['scene', 'color', 'black', 'title', 'poll', 'qa', 'qr'].includes(cue.type) ? null : el.querySelector(MEDIA_SEL);
+  el.style.setProperty('--crop', fill && t ? `inset(${c.t || 0}% ${c.r || 0}% ${c.b || 0}% ${c.l || 0}%)` : 'none');
+  // Remise à zéro de ce qu'un passage précédent a pu poser.
+  for (const x of [el, el._cropT]) if (x) { x.style.maskImage = x.style.webkitMaskImage = ''; }
+  if (el._cropT && el._cropT !== t) el._cropT.style.clipPath = '';
+  if (el._frameClip) { el.style.clipPath = el._frameClip === 'none' ? '' : el._frameClip; el._frameClip = null; }
+  el._cropT = t;
+  if (t) t.style.clipPath = '';
+
+  const W = el.offsetWidth, H = el.offsetHeight;
+  let V = null; // partie visible de l'image, en px dans le repère de el
+  if (W && H && ((crop && (!fill || !t)) || fr || (fill && t))) {
+    let x = 0, y = 0, w = W, h = H;
+    if (t) {
+      x = t.offsetLeft; y = t.offsetTop; w = t.offsetWidth; h = t.offsetHeight;
+      let nw = t.videoWidth || t.naturalWidth || (t.tagName === 'CANVAS' ? t.width : 0);
+      let nh = t.videoHeight || t.naturalHeight || (t.tagName === 'CANVAS' ? t.height : 0);
       // Dimensions de l'image pas encore connues : on recalcule dès qu'elles arrivent,
       // pour que le rognage porte sur l'image elle-même (jamais sur les bandes noires).
       if ((t.tagName === 'VIDEO' || t.tagName === 'IMG') && !nw && !t._cropWait) {
@@ -1146,27 +1158,118 @@ function applyCrop(el, cue) {
         const again = () => { t._cropWait = false; applyCrop(el, el._cropCue || cue); };
         t.addEventListener(t.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', again, { once: true });
       }
+      if (fill) { nw *= 1 - ((c.l || 0) + (c.r || 0)) / 100; nh *= 1 - ((c.t || 0) + (c.b || 0)) / 100; }
       const fit = getComputedStyle(t).objectFit;
       if (nw && nh && fit === 'contain' && !t.classList.contains('slide-box')) {
         const r = Math.min(w / nw, h / nh);
         x += (w - nw * r) / 2; y += (h - nh * r) / 2; w = nw * r; h = nh * r;
       }
-      const f = ((c.feather || 0) / 100) * Math.min(w, h);
-      const L = x + (w * (c.l || 0)) / 100, R = W - (x + w) + (w * (c.r || 0)) / 100;
-      const T = y + (h * (c.t || 0)) / 100, B = H - (y + h) + (h * (c.b || 0)) / 100;
-      const g = (dir, d) => `linear-gradient(${dir}, transparent ${d.toFixed(1)}px, #000 ${(d + f + 0.5).toFixed(1)}px)`;
-      const m = [g('to right', L), g('to left', R), g('to bottom', T), g('to top', B)].join(', ');
-      el.style.maskImage = el.style.webkitMaskImage = m;
-      el.style.maskComposite = 'intersect';
-      el.style.webkitMaskComposite = 'source-in';
     }
-  } else { el.style.maskImage = el.style.webkitMaskImage = ''; }
-  if (fill && el.querySelector('webview, iframe')) {
+    V = crop && !(fill && t)
+      ? { x: x + (w * (c.l || 0)) / 100, y: y + (h * (c.t || 0)) / 100, w: w * (1 - ((c.l || 0) + (c.r || 0)) / 100), h: h * (1 - ((c.t || 0) + (c.b || 0)) / 100) }
+      : { x, y, w, h };
+  }
+  // Masque « découper » : sur l'image elle-même quand elle est encadrée (le cadre et
+  // son ombre restent visibles), sinon sur tout le clip.
+  const maskOn = V && crop && !(fill && t) ? (fr && t ? t : el) : null;
+  if (maskOn) {
+    const ox = maskOn === el ? 0 : t.offsetLeft, oy = maskOn === el ? 0 : t.offsetTop;
+    const MW = maskOn.offsetWidth, MH = maskOn.offsetHeight;
+    const f = ((c.feather || 0) / 100) * Math.min(V.w, V.h);
+    const L = V.x - ox, R = ox + MW - (V.x + V.w), T = V.y - oy, B = oy + MH - (V.y + V.h);
+    const g = (dir, d) => `linear-gradient(${dir}, transparent ${d.toFixed(1)}px, #000 ${(d + f + 0.5).toFixed(1)}px)`;
+    maskOn.style.maskImage = maskOn.style.webkitMaskImage = [g('to right', L), g('to left', R), g('to bottom', T), g('to top', B)].join(', ');
+    maskOn.style.maskComposite = 'intersect';
+    maskOn.style.webkitMaskComposite = 'source-in';
+  }
+  if (fill && t && el.querySelector('webview, iframe')) {
     // Pages web : pas de « view box » possible, on agrandit et on découpe.
     const sx = 100 / (100 - (c.l || 0) - (c.r || 0)), sy = 100 / (100 - (c.t || 0) - (c.b || 0));
     el.style.setProperty('--web-crop', `translate(${-(c.l || 0) * sx}%, ${-(c.t || 0) * sy}%) scale(${sx}, ${sy})`);
   } else el.style.removeProperty('--web-crop');
   if (cue.fit) el.dataset.fit = cue.fit; else delete el.dataset.fit;
+  drawFrame(el, t, fr, V, W, H, cue);
+}
+
+function drawFrame(el, t, fr, V, W, H, cue) {
+  let back = el.querySelector(':scope > .clip-frame-bg'), front = el.querySelector(':scope > .clip-frame');
+  if (!fr || !V) { back?.remove(); front?.remove(); el.classList.remove('framed'); return; }
+  el.classList.add('framed');
+  if (!back) { back = document.createElement('div'); back.className = 'clip-frame-bg'; }
+  if (!front) { front = document.createElement('div'); front.className = 'clip-frame'; }
+  if (el.firstChild !== back) el.prepend(back);
+  if (el.lastChild !== front) el.append(front);
+  // Épaisseurs en % de l'écran, compensées par l'échelle du clip (un cadre de 1 %
+  // reste fin même sur une incrustation réduite).
+  const unit = Math.min(W, H) / 100 / Math.max(0.05, cue.transform?.scale || 1);
+  const bw = Math.max(0, +fr.width || 0) * unit;
+  const pad = Math.max(0, +fr.pad || 0) * unit;
+  const outside = fr.place !== 'inside';
+  const r = (Math.max(0, +fr.radius || 0) / 100) * Math.min(V.w, V.h);
+  const grow = outside ? bw + pad : 0;
+  const O = { x: V.x - grow, y: V.y - grow, w: V.w + 2 * grow, h: V.h + 2 * grow };
+  const R = r + grow;
+  const color = fr.color || '#ffffff';
+  const box = (e, b) => Object.assign(e.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px', borderRadius: R + 'px' });
+  // Arrondi de l'image elle-même.
+  if (r > 0) {
+    const tgt = t || el;
+    const ox = tgt === el ? 0 : t.offsetLeft, oy = tgt === el ? 0 : t.offsetTop;
+    const ins = `inset(${(V.y - oy).toFixed(1)}px ${(ox + tgt.offsetWidth - V.x - V.w).toFixed(1)}px ${(oy + tgt.offsetHeight - V.y - V.h).toFixed(1)}px ${(V.x - ox).toFixed(1)}px round ${r.toFixed(1)}px)`;
+    if (tgt === el) { el._frameClip = el.style.clipPath || 'none'; el.style.clipPath = ins; } else t.style.clipPath = ins;
+  }
+  // Fond (passe-partout) et ombre, sous l'image.
+  const sh = Math.max(0, +fr.shadow || 0);
+  box(back, O);
+  Object.assign(back.style, {
+    background: outside && pad > 0 ? fr.matte || '#ffffff' : 'transparent',
+    boxShadow: sh ? `0 ${(sh * unit * 0.5).toFixed(1)}px ${(sh * unit * 1.6).toFixed(1)}px rgba(0,0,0,${Math.min(0.85, 0.35 + sh * 0.04).toFixed(2)})` : 'none',
+  });
+  // Bordure, au-dessus de l'image.
+  box(front, outside ? O : V);
+  const style = fr.style || 'solid';
+  Object.assign(front.style, { border: '', background: '', padding: '', boxShadow: '', webkitMask: '', mask: '', maskComposite: '', webkitMaskComposite: '' });
+  if (style === 'gradient') {
+    Object.assign(front.style, {
+      padding: bw + 'px', background: `linear-gradient(${fr.angle ?? 135}deg, ${color}, ${fr.color2 || '#2563eb'})`,
+      webkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)', webkitMaskComposite: 'xor',
+      mask: 'linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0)',
+    });
+  } else if (bw > 0) {
+    front.style.border = `${bw.toFixed(1)}px ${style === 'double' ? 'double' : style === 'dashed' ? 'dashed' : 'solid'} ${color}`;
+  }
+  if (style === 'neon') { const g = (bw * 2 + unit * 1.5).toFixed(1); front.style.boxShadow = `0 0 ${g}px ${color}, inset 0 0 ${g}px ${color}`; }
+  // Étiquette (nom de l'intervenant, de la source…).
+  let lab = front.querySelector('.clip-frame-label');
+  if (fr.label) {
+    if (!lab) { lab = document.createElement('span'); lab.className = 'clip-frame-label'; lab.translate = false; front.append(lab); }
+    lab.textContent = fr.label;
+    const bg = style === 'gradient' ? fr.color2 || '#2563eb' : color;
+    Object.assign(lab.style, { background: bg, color: textOn(bg), fontSize: (unit * 2.6).toFixed(1) + 'px', borderRadius: Math.min(R, unit * 1.2).toFixed(1) + 'px',
+      [fr.labelPos === 'top' ? 'top' : 'bottom']: (unit * 1.2).toFixed(1) + 'px', [fr.labelPos === 'top' ? 'bottom' : 'top']: 'auto', left: (unit * 1.2 + (outside ? 0 : bw)).toFixed(1) + 'px' });
+  } else lab?.remove();
+}
+// Texte noir ou blanc selon la couleur de fond.
+function textOn(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#fff';
+  const n = parseInt(m[1], 16), l = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return l > 160 ? '#111' : '#fff';
+}
+
+// Rognage d'un calque entier (composition) : masque en % du cadre, et « remplir »
+// par un agrandissement centré sur la partie gardée.
+export function layerCropCss(c = {}) {
+  const any = c.t || c.r || c.b || c.l;
+  if (!any) return { mask: '', transform: '' };
+  const f = c.feather || 0;
+  const g = (dir, d) => `linear-gradient(${dir}, transparent ${d}%, #000 ${d + f + 0.01}%)`;
+  const mask = [g('to right', c.l || 0), g('to left', c.r || 0), g('to bottom', c.t || 0), g('to top', c.b || 0)].join(', ');
+  if (c.mode !== 'fill') return { mask, transform: '' };
+  const sx = 100 / Math.max(1, 100 - (c.l || 0) - (c.r || 0)), sy = 100 / Math.max(1, 100 - (c.t || 0) - (c.b || 0));
+  const s = Math.max(sx, sy);
+  const cx = ((c.l || 0) + 100 - (c.r || 0)) / 2, cy = ((c.t || 0) + 100 - (c.b || 0)) / 2;
+  return { mask, transform: `translate(${(-(cx - 50) * s).toFixed(3)}%, ${(-(cy - 50) * s).toFixed(3)}%) scale(${s.toFixed(4)})` };
 }
 
 // ---------------------------------------------------------------- incrustation (chroma key)

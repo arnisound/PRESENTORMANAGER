@@ -4,6 +4,24 @@
 // mode de fusion, effets, transformations).
 import { uid } from './store.js';
 
+// Rognage (calques et clips) : % par côté, adoucissement, mode, côtés liés.
+export function cleanCrop(c = {}) {
+  const n = (v, max) => Math.min(max, Math.max(0, Number(v) || 0));
+  return { t: n(c.t, 49), r: n(c.r, 49), b: n(c.b, 49), l: n(c.l, 49), feather: n(c.feather, 25), mode: c.mode === 'fill' ? 'fill' : '', linkV: !!c.linkV, linkH: !!c.linkH };
+}
+// Encadrement d'un clip.
+const FRAME_STYLES = ['solid', 'double', 'dashed', 'gradient', 'neon'];
+const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
+export function cleanFrame(f = {}) {
+  const n = (v, min, max, d) => (Number.isFinite(+v) ? Math.min(max, Math.max(min, +v)) : d);
+  return {
+    on: !!f.on, style: FRAME_STYLES.includes(f.style) ? f.style : 'solid', place: f.place === 'inside' ? 'inside' : 'outside',
+    width: n(f.width, 0, 10, 0.6), radius: n(f.radius, 0, 50, 0), shadow: n(f.shadow, 0, 10, 0), pad: n(f.pad, 0, 10, 0), angle: n(f.angle, 0, 360, 135),
+    color: hex(f.color, '#ffffff'), color2: hex(f.color2, '#2563eb'), matte: hex(f.matte, '#ffffff'),
+    label: String(f.label || '').slice(0, 80), labelPos: f.labelPos === 'top' ? 'top' : 'bottom',
+  };
+}
+
 export const BLENDS = ['normal', 'plus-lighter', 'screen', 'multiply', 'overlay', 'lighten', 'darken', 'difference', 'color-dodge', 'luminosity'];
 export const EFFECTS = ['brightness', 'contrast', 'saturate', 'hue', 'blur', 'grayscale', 'sepia', 'invert', 'mirrorX', 'mirrorY'];
 export const MASKS = ['none', 'ellipse', 'circle', 'rounded', 'diamond'];
@@ -101,6 +119,7 @@ export function compDispatch(store, a) {
       if (p.transitionMs != null) l.transitionMs = num(p.transitionMs, 0, 0, 10000);
       if (p.transform) l.transform = sanitizeTransform({ ...l.transform, ...p.transform });
       if (p.effects) l.effects = sanitizeEffects(p.effects);
+      if (p.crop) l.crop = cleanCrop({ ...l.crop, ...p.crop });
       if (p.mainOut != null) l.mainOut = !!p.mainOut;
       if (Array.isArray(p.auxOutputs)) l.auxOutputs = p.auxOutputs.map(String).filter((id) => s.outputs.some((o) => o.id === id));
       break;
