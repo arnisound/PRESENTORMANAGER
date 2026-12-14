@@ -655,6 +655,46 @@ Nombre de sauvegardes gardées => Number of backups kept
 Sauvegarde du show => Show backup
 L'export contient la grille, les réglages, les sondages ; les fichiers médias restent dans le dossier de l'app. => The export contains the grid, settings and polls; media files stay in the app folder.
 Exporter (.json) => Export (.json)
+Réseau => Network
+Réseaux accessibles => Available networks
+↻ Rafraîchir => ↻ Refresh
+Recherche… => Searching…
+Recherche des réseaux… => Looking for networks…
+Informations réseau indisponibles. => Network information unavailable.
+● Internet accessible => ● Internet reachable
+● Pas d'accès Internet => ● No Internet access
+Régie protégée par code PIN => Control room protected by PIN code
+Régie libre sur le réseau local => Control room open on the local network
+Wi-Fi => Wi-Fi
+Ethernet (câble) => Ethernet (cable)
+VPN => VPN
+Virtuel => Virtual
+QR codes => QR codes
+Adresse mise dans les QR codes (iPad, télécommande, vote, invités) => Address used in QR codes (iPad, remote, vote, guests)
+Choix automatique de l'adresse des QR codes => Choose the QR code address automatically
+Aucun réseau : branchez un câble ou rejoignez un Wi-Fi, puis « Rafraîchir ». => No network: plug in a cable or join a Wi-Fi, then "Refresh".
+Accès depuis Internet => Access from the Internet
+Adresse publique => Public address
+Serveur en ligne ou tunnel (Cloudflare…). Remplace l'adresse locale dans les QR codes de vote et le lien des invités. Laissez vide sur un réseau local. => Online server or tunnel (Cloudflare…). Replaces the local address in vote QR codes and the guest link. Leave empty on a local network.
+Visio (invités à distance) => Video call (remote guests)
+Commandes réseau => Network commands
+Recevoir l'OSC (Companion, QLab…) => Receive OSC (Companion, QLab…)
+Port OSC (UDP) => OSC port (UDP)
+API HTTP : exiger le jeton => HTTP API: require the token
+Jeton, exemples de commandes : section « Commandes à distance ». => Token, command examples: "Remote commands" section.
+Code PIN de la régie => Control room PIN code
+Activé => Enabled
+Non défini => Not set
+Variable PRESENTHOR_PIN au lancement. Un réglage dans l'app viendra avec l'accès Internet sécurisé. => PRESENTHOR_PIN variable at launch. An in-app setting will come with secure Internet access.
+Réglages réseau… => Network settings…
+Adresse des QR codes => QR code address
+Adresse réseau ou adresse publique utilisée pour le QR code de vote : Préférences → Réseau. => Network or public address used for the vote QR code: Preferences → Network.
+Traversée des box et pare-feu (STUN / TURN) => Router and firewall traversal (STUN / TURN)
+Sources introuvables ? => Sources not found?
+Adresses NDI à interroger… => NDI addresses to query…
+Préférences → Réseau. => Preferences → Network.
+Adresses réseau => Network addresses
+Réseau… => Network…
 Projets => Projects
 ＋ Nouveau projet => ＋ New project
 Nouveau projet => New project
@@ -933,6 +973,9 @@ export const EN_PATTERNS = [
   [/^Calque (\d+)$/, 'Layer $1'],
   [/^Étape (\d+)$/, 'Cue $1'],
   [/^(\d+) bandeau\(x\) ajouté\(s\)$/, '$1 lower third(s) added'],
+  [/^Ordinateur « (.*) » · port (\d+)$/, 'Computer "$1" · port $2'],
+  [/^(\d+) réseaux? loca(?:l|ux)$/, (t, m, n) => `${n} local network${n > 1 ? 's' : ''}`],
+  [/^(Wi-Fi|Ethernet \(câble\)|VPN|Virtuel|Réseau)( · .*)? · masque (.*)$/, (t, m, k, rest, mask) => `${{ 'Ethernet (câble)': 'Ethernet (cable)', Virtuel: 'Virtual', Réseau: 'Network' }[k] || k}${rest || ''} · mask ${mask}`],
   [/^Projet « (.*) » (créé|ouvert)$/, (t, m, n, k) => `Project "${n}" ${k === 'créé' ? 'created' : 'opened'}`],
   [/^Supprimer le projet « (.*) » et ses médias \? Il sera déplacé dans la corbeille\.$/, 'Delete project "$1" and its media? It will be moved to the trash.'],
   [/^Remplacer les (\d+) bandeaux de la liste \?$/, 'Replace the $1 lower thirds in the list?'],

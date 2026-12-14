@@ -90,6 +90,8 @@ function captureStream(sourceId, withAudio = false) {
 
 // ---------------------------------------------------------------- lien de participation
 let infoPromise;
+// Réseau modifié (Préférences → Réseau) : adresses relues.
+if (typeof window !== 'undefined') window.addEventListener('presenthor:network', () => { infoPromise = null; });
 export function joinUrl(state) {
   if (state?.settings?.publicUrl) return Promise.resolve(state.settings.publicUrl.replace(/\/$/, '') + '/vote/');
   infoPromise ||= fetch('/api/info').then((r) => r.json()).catch(() => ({ lan: [] }));

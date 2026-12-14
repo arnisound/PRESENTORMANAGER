@@ -47,6 +47,7 @@ export function devicesSync(onReady) {
   if (cache == null) { cache = '<span class="hint">Recherche des adresses réseau…</span>'; refresh(); }
   return cache;
 }
+window.addEventListener('presenthor:network', () => { infoP = null; pick = 0; if (cache != null) refresh(); });
 document.addEventListener('change', (e) => {
   const s = e.target.closest?.('[data-dev-net]');
   if (s) { pick = +s.value; refresh(); }

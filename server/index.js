@@ -18,18 +18,13 @@ import { processMedia, kindOf, officeConverters, queueVideo, pptxNotes, pptxMedi
 import { prepareVideo, optimizeVideo, ffmpeg, probeFull, makeProxy } from './video.js';
 import { startNdiDiscovery } from './ndi.js';
 import { PtzManager } from './ptz.js';
+import { lanAddresses, networkInfo } from './network.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '?'; } })();
 const require_ = (p) => path.join(ROOT, 'node_modules', p);
 
-export function lanAddresses() {
-  const out = [];
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const i of list || []) if (i.family === 'IPv4' && !i.internal) out.push(i.address);
-  }
-  return out;
-}
+export { lanAddresses };
 
 export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = path.join(ROOT, 'data'), pin = process.env.PRESENTHOR_PIN || process.env.PRESENTOR_PIN || '' } = {}) {
   hookLogs();
@@ -92,11 +87,17 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     res.json({
       port: addr.port,
       version: APP_VERSION,
-      lan: lanAddresses().map((ip) => `http://${ip}:${addr.port}`),
+      lan: lanAddresses(store.state.settings.lanPreferred).map((ip) => `http://${ip}:${addr.port}`),
       pinRequired: !!pin,
       converter: converters.length > 0,
       converters,
     });
+  });
+
+  // Préférences → Réseau : interfaces, adresse préférée, accès Internet.
+  app.get('/api/network', async (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    res.json({ ...(await networkInfo({ port: server.address().port, preferred: store.state.settings.lanPreferred || '' })), pinRequired: !!pin });
   });
 
   app.get('/api/qr.svg', async (req, res) => {

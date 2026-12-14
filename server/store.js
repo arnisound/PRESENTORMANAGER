@@ -100,6 +100,7 @@ function defaultState() {
       timerOnRemote: true,
       // NDI
       ndiExtraIps: '',
+      lanPreferred: '', // adresse IP utilisée pour les QR codes et liens (Préférences → Réseau)
       ndiFps: 30,
       ndiWidth: 1920,
       ndiHeight: 1080,
@@ -212,7 +213,7 @@ function copyMedia(m, fromDir, toDir) {
 // l'opérateur d'un projet à l'autre au lieu d'être pris dans chaque projet.
 const MACHINE_KEYS = ['videoSync', 'monitorVideo', 'autoOptimize', 'gpuAcceleration', 'gpuForce', 'audioDevice', 'regieListen', 'regieAudioDevice',
   'cellSize', 'confirmDelete', 'clickerDebounceMs', 'blackoutKey', 'spaceNext', 'renderScale', 'preloadSlides', 'oscEnabled', 'oscPort', 'midiMap',
-  'backupEveryMin', 'backupKeep', 'recFolder', 'autoUpdate', 'language', 'ndiExtraIps', 'stunServers', 'turnUrl', 'turnUser', 'turnPass',
+  'backupEveryMin', 'backupKeep', 'recFolder', 'autoUpdate', 'language', 'ndiExtraIps', 'lanPreferred', 'stunServers', 'turnUrl', 'turnUser', 'turnPass',
   'guestToken', 'apiToken', 'apiRequireToken'];
 
 export class Store {

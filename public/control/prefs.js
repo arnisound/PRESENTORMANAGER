@@ -6,7 +6,7 @@ import { extSectionHtml, bindExt } from './prefs-ext.js';
 
 const SECTIONS = [
   ['license', 'Licence'], ['brand', 'Entreprise (logo)'], ['video', 'Vidéo et performances'], ['audio', 'Audio'], ['play', 'Lecture'], ['regie', 'Régie et télécommande'], ['outputs', 'Sorties et rendu'], ['lt', 'Bandeau et habillage'],
-  ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['ext', 'OSC, MIDI et timecode'], ['rec', 'Enregistrement et streaming'], ['system', 'Système et sauvegarde'],
+  ['public', 'Public et présentateur'], ['timer', 'Chronomètre'], ['network', 'Réseau'], ['visio', 'Visio (invités)'], ['ndi', 'NDI'], ['api', 'Commandes à distance'], ['ext', 'OSC, MIDI et timecode'], ['rec', 'Enregistrement et streaming'], ['system', 'Système et sauvegarde'],
 ];
 
 export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
@@ -27,6 +27,14 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
   document.body.append(root);
   const main = root.querySelector('.prefs-main');
   let audioInputs = null;
+  let net = null, netBusy = false;
+  const loadNet = async () => {
+    netBusy = true; if (section === 'network') render();
+    net = await fetch('/api/network', { headers: { 'x-pin': getPin() } }).then((r) => r.json()).catch(() => ({ error: true }));
+    netBusy = false;
+    window.dispatchEvent(new Event('presenthor:network'));
+    if (section === 'network') render();
+  };
   const unbindExt = bindExt(root, { getState, send, ext, render: () => render(), toast });
 
   const S = () => getState();
@@ -120,7 +128,7 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     } else if (section === 'public') {
       h = row('Le public peut modifier son vote', chk('voteChange'))
         + row('Résultats visibles par défaut', chk('voteResultsDefault'))
-        + row('Adresse publique (serveur en ligne)', txt('publicUrl', 'https://evenement.mondomaine.fr', 'url'), 'Utilisée pour les QR codes de vote et le lien invité. Laissez vide sur un réseau local.')
+        + row('Adresse des QR codes', '<button class="btn sm" data-sec="network">Réglages réseau…</button>', 'Adresse réseau ou adresse publique utilisée pour le QR code de vote : Préférences → Réseau.')
         + row('Chrono : alerte (orange) avant la fin', num('timerWarnSec', 0, 3600, 10, 'secondes'));
     } else if (section === 'timer') {
       h = row('Affichage du chronomètre', sel('timerShow', [['always', 'Toujours affiché'], ['running', 'Seulement quand il tourne'], ['never', 'Jamais (désactivé)']]), '« Seulement quand il tourne » : rien ne s\'affiche tant que vous ne l\'avez pas lancé.')
@@ -133,12 +141,42 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
       const link = `${(s.publicUrl || '').replace(/\/$/, '') || base}/guest/?k=${s.guestToken || ''}`;
       h = row('Lien à envoyer aux intervenants', `<div class="col"><div class="link">${esc(link)}</div><div class="row"><button class="btn sm" data-copy="${esc(link)}">Copier</button><button class="btn sm" data-regen="guestToken">Nouveau lien</button></div></div>`, 'L\'intervenant ouvre ce lien dans Chrome, Edge, Safari ou Firefox : caméra + micro, sans rien installer. « Nouveau lien » invalide l\'ancien.')
         + row('Débit vidéo maximal par invité', num('guestMaxKbps', 300, 8000, 100, 'kbit/s'))
+        + row('Traversée des box et pare-feu (STUN / TURN)', '<button class="btn sm" data-sec="network">Réglages réseau…</button>')
+        + `<p class="hint">Sur Internet, l'invité doit pouvoir joindre PresenThor : adresse publique (tunnel Cloudflare, serveur en ligne…). Sur le même réseau, rien à régler.</p>`;
+    } else if (section === 'network') {
+      if (!net && !netBusy) loadNet();
+      const KIND = { wifi: ['📶', 'Wi-Fi'], ethernet: ['🔌', 'Ethernet (câble)'], vpn: ['🔒', 'VPN'], virtual: ['🧩', 'Virtuel'], other: ['🌐', 'Réseau'] };
+      const ifs = net?.interfaces || [];
+      const pref = s.lanPreferred || '';
+      h = `<div class="net-head"><div><b>Réseaux accessibles</b><span class="hint">${net?.hostname ? 'Ordinateur « ' + esc(net.hostname) + ' » · port ' + esc(net.port) : ''}</span></div>
+          <button class="btn sm primary" data-net-refresh ${netBusy ? 'disabled' : ''}>${netBusy ? 'Recherche…' : '↻ Rafraîchir'}</button></div>
+        ${net?.error ? '<p class="hint">Informations réseau indisponibles.</p>' : !net ? '<p class="hint">Recherche des réseaux…</p>' : `
+        <div class="net-status"><span class="${net.internet ? 'ok' : 'bad'}">${net.internet ? '● Internet accessible' : '● Pas d\'accès Internet'}</span>
+          <span>${ifs.length} réseau${ifs.length > 1 ? 'x' : ''} local${ifs.length > 1 ? 'aux' : ''}</span>
+          <span>${net.pinRequired ? 'Régie protégée par code PIN' : 'Régie libre sur le réseau local'}</span></div>
+        ${ifs.length ? `<ul class="net-list">${ifs.map((i) => `<li class="${(pref ? i.address === pref : i === ifs.find((x) => x.kind !== 'virtual' && x.kind !== 'vpn') || i === ifs[0]) ? 'on' : ''}">
+            <span class="net-ico">${KIND[i.kind][0]}</span>
+            <div class="net-name"><b translate="no">${esc(i.label)}</b><small>${KIND[i.kind][1]}${i.label !== i.name ? ' · ' + esc(i.name) : ''} · masque ${esc(i.netmask)}</small></div>
+            <code class="link" translate="no">${esc(i.url)}</code>
+            <button class="btn sm" data-copy="${esc(i.url)}">Copier</button>
+            <label class="check" title="Adresse mise dans les QR codes (iPad, télécommande, vote, invités)"><input type="radio" name="net-pref" data-net-pref="${esc(i.address)}"${i.address === pref ? ' checked' : ''}> QR codes</label></li>`).join('')}</ul>
+          <div class="row"><label class="check"><input type="radio" name="net-pref" data-net-pref=""${!pref ? ' checked' : ''}> Choix automatique de l'adresse des QR codes</label></div>`
+          : '<p class="hint">Aucun réseau : branchez un câble ou rejoignez un Wi-Fi, puis « Rafraîchir ».</p>'}`}
+        <h4>Accès depuis Internet</h4>`
+        + row('Adresse publique', txt('publicUrl', 'https://evenement.mondomaine.fr', 'url'), 'Serveur en ligne ou tunnel (Cloudflare…). Remplace l\'adresse locale dans les QR codes de vote et le lien des invités. Laissez vide sur un réseau local.')
+        + `<h4>Visio (invités à distance)</h4>`
         + row('Serveurs STUN', txt('stunServers', 'stun:stun.l.google.com:19302'), 'Permettent de traverser les box Internet. Séparés par des virgules.')
         + row('Serveur TURN (relais)', txt('turnUrl', 'turn:turn.mondomaine.fr:3478'), 'Nécessaire si un invité est derrière un pare-feu d\'entreprise strict.')
         + row('TURN : identifiant', txt('turnUser')) + row('TURN : mot de passe', txt('turnPass', '', 'password'))
-        + `<p class="hint">Sur Internet, l'invité doit pouvoir joindre PresenThor : adresse publique (tunnel Cloudflare, serveur en ligne…). Sur le même réseau, rien à régler.</p>`;
+        + `<h4>NDI</h4>`
+        + row('Adresses IP à interroger', txt('ndiExtraIps', '192.168.1.20, 192.168.1.21'), 'Si les sources n\'apparaissent pas (réseau qui filtre la découverte automatique). Séparées par des virgules.')
+        + `<h4>Commandes réseau</h4>`
+        + row('Recevoir l\'OSC (Companion, QLab…)', chk('oscEnabled'))
+        + row('Port OSC (UDP)', num('oscPort', 1024, 65535))
+        + row('API HTTP : exiger le jeton', chk('apiRequireToken'), 'Jeton, exemples de commandes : section « Commandes à distance ».')
+        + row('Code PIN de la régie', `<span>${info.pinRequired ? 'Activé' : 'Non défini'}</span>`, 'Variable PRESENTHOR_PIN au lancement. Un réglage dans l\'app viendra avec l\'accès Internet sécurisé.');
     } else if (section === 'ndi') {
-      h = row('Adresses IP à interroger', txt('ndiExtraIps', '192.168.1.20, 192.168.1.21'), 'Si les sources n\'apparaissent pas (réseau qui filtre la découverte automatique).')
+      h = row('Sources introuvables ?', '<button class="btn sm" data-sec="network">Adresses NDI à interroger…</button>', 'Préférences → Réseau.')
         + row('Images par seconde des sorties NDI', sel('ndiFps', [[25, '25'], [30, '30'], [50, '50'], [60, '60']]))
         + row('Résolution des sorties NDI virtuelles', `<span class="row">${num('ndiWidth', 320, 3840)}<span>×</span>${num('ndiHeight', 180, 2160)}</span>`, 'Pour les sorties publiées en NDI sans écran.');
     } else if (section === 'api') {
@@ -173,10 +211,9 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
       const conv = (info.converters || []).map((c) => ({ libreoffice: 'LibreOffice', powerpoint: 'PowerPoint', keynote: 'Keynote' }[c]));
       h = row('Langue de l\'interface', `<select data-pref="language">${opt([['fr', 'Français'], ['en', 'English']], s.language || 'fr')}</select>`, 'Régie, sorties, télécommande et page de vote du public.')
         + row('Conversion PowerPoint / Keynote', `<span>${conv.length ? conv.join(', ') : 'aucun logiciel — installez LibreOffice (gratuit)'}</span>`)
-        + row('Adresses réseau', (info.lan || []).map((u) => `<div class="link">${esc(u)}</div>`).join('') || '—')
+        + row('Adresses réseau', '<button class="btn sm" data-sec="network">Réseau…</button>')
         + row('Version', `<div class="row wrap"><span>PresenThor ${esc(S().appUpdate?.current || info.version || '')}</span><button class="btn sm" data-upd-check>Rechercher une mise à jour</button>${S().appUpdate?.state === 'none' ? '<span class="hint">à jour</span>' : S().appUpdate?.version ? `<span class="hint">version ${esc(S().appUpdate.version)} disponible</span>` : ''}</div>`)
         + row('Rechercher les mises à jour automatiquement', chk('autoUpdate'), 'Au lancement puis toutes les 6 heures. Sous Windows, la nouvelle version se télécharge en arrière-plan et s\'installe à la fermeture de l\'app (jamais pendant un spectacle). Sur Mac, un bouton ⬆ dans le bandeau mène au téléchargement.')
-        + row('Accès à la régie', `<span>${info.pinRequired ? 'Protégé par code PIN' : 'Libre sur le réseau local'}</span>`, 'Variable PRESENTHOR_PIN au lancement pour protéger la régie.')
         + row('Sauvegardes horodatées et paquet de spectacle', '<button class="btn sm primary" data-backups>Ouvrir…</button>', 'Restaurer une version précédente, ou exporter / ouvrir un paquet .presenthor (show + tous les médias) pour changer de machine.')
         + row('Sauvegarde automatique toutes les', num('backupEveryMin', 1, 60, 1, 'minutes'), 'Seulement si le show a changé.')
         + row('Nombre de sauvegardes gardées', num('backupKeep', 5, 500))
@@ -205,6 +242,8 @@ export function openPrefs({ getState, send, info, toast, openBackups, ext }) {
     const sec = t.closest('[data-sec]');
     if (sec) { section = sec.dataset.sec; return render(); }
     if (t.closest('[data-sinks-ask]')) return loadSinks(true);
+    if (t.closest('[data-net-refresh]')) return loadNet();
+    if (t.matches('[data-net-pref]')) { await save('lanPreferred', t.dataset.netPref); window.dispatchEvent(new Event('presenthor:network')); return loadNet(); }
     if (t.closest('[data-lic-activate]')) { const r = await send({ type: 'license.activate', key: root.querySelector('[data-lic-key]').value }); toast(r?.error || 'Licence activée, merci !', 4000); return render(); }
     if (t.closest('[data-lic-remove]')) { if (!confirm('Retirer la licence de cet ordinateur ? (pour l\'installer sur un autre)')) return; await send({ type: 'license.remove' }); return render(); }
     if (t.closest('[data-upd-check]')) { const r = await send({ type: 'app.update.check' }); if (r?.error) toast(r.error, 5000); setTimeout(render, 1500); return; }
