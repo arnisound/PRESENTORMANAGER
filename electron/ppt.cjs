@@ -174,7 +174,7 @@ class NativeDeck {
   sourceFile(cue) {
     const m = this.server.store.state.media.find((x) => x.id === cue.mediaId);
     const file = m?.source && /\.(pptx|ppt|pps|ppsx)$/i.test(m.source) ? m.source : null;
-    return file ? path.join(this.mediaDir, file) : null;
+    return file ? path.join(typeof this.mediaDir === 'function' ? this.mediaDir() : this.mediaDir, file) : null;
   }
 
   handles(cue) { return this.available && cue?.type === 'slides' && cue.engine === 'powerpoint' && !!this.sourceFile(cue); }

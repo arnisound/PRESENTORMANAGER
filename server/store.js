@@ -163,16 +163,87 @@ function cleanLt(x, keep = false) {
 }
 const ltOverlay = (it) => ({ id: it.id, text: it.text, sub: it.sub, ...(it.style ? { style: it.style } : {}), ...(it.position ? { position: it.position } : {}) });
 
+// ------------------------------------------------------------ index des projets
+// projects.json à la racine des données. Le premier projet (shows d'avant les
+// projets) reste à la racine ; les suivants vivent dans projects/<id>/.
+const DEFAULT_PROJECT = 'default';
+class Projects {
+  constructor(root) {
+    this.root = root;
+    this.file = path.join(root, 'projects.json');
+    fs.mkdirSync(root, { recursive: true });
+    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { this.data = null; }
+    if (!this.data || !Array.isArray(this.data.list)) this.data = { current: DEFAULT_PROJECT, list: [{ id: DEFAULT_PROJECT, createdAt: Date.now() }] };
+    if (!this.has(this.data.current)) this.data.current = this.data.list[0]?.id || DEFAULT_PROJECT;
+    this.save();
+  }
+  get current() { return this.data.current; }
+  has(id) { return this.data.list.some((p) => p.id === id); }
+  dirOf(id) { return id === DEFAULT_PROJECT ? this.root : path.join(this.root, 'projects', id); }
+  list() { return this.data.list.map((p) => ({ ...p })); }
+  add() {
+    const id = uid('prj_');
+    fs.mkdirSync(path.join(this.dirOf(id), 'media'), { recursive: true });
+    this.data.list.push({ id, createdAt: Date.now() });
+    this.save();
+    return id;
+  }
+  setCurrent(id) { this.data.current = id; const p = this.data.list.find((x) => x.id === id); if (p) p.openedAt = Date.now(); this.save(); }
+  trash(id) {
+    const dst = path.join(this.root, 'corbeille', id + '-' + Date.now());
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.renameSync(this.dirOf(id), dst);
+    this.data.list = this.data.list.filter((p) => p.id !== id);
+    this.save();
+  }
+  save() { const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this.data, null, 1)); fs.renameSync(tmp, this.file); }
+}
+
+// Copie d'un média et de ses fichiers (miniature, version légère, source…) d'un projet à l'autre.
+function copyMedia(m, fromDir, toDir) {
+  const out = structuredClone(m);
+  const files = new Set();
+  JSON.stringify(m, (k, v) => { if (typeof v === 'string' && v.length < 200 && /^[\w.-]+\.\w{2,5}$/.test(v)) files.add(v); return v; });
+  for (const f of files) { try { fs.copyFileSync(path.join(fromDir, f), path.join(toDir, f)); } catch {} }
+  return out;
+}
+
+// Réglages propres à la machine (cartes son, GPU, réseau, jetons…) : ils suivent
+// l'opérateur d'un projet à l'autre au lieu d'être pris dans chaque projet.
+const MACHINE_KEYS = ['videoSync', 'monitorVideo', 'autoOptimize', 'gpuAcceleration', 'gpuForce', 'audioDevice', 'regieListen', 'regieAudioDevice',
+  'cellSize', 'confirmDelete', 'clickerDebounceMs', 'blackoutKey', 'spaceNext', 'renderScale', 'preloadSlides', 'oscEnabled', 'oscPort', 'midiMap',
+  'backupEveryMin', 'backupKeep', 'recFolder', 'autoUpdate', 'language', 'ndiExtraIps', 'stunServers', 'turnUrl', 'turnUser', 'turnPass',
+  'guestToken', 'apiToken', 'apiRequireToken'];
+
 export class Store {
   constructor(dataDir) {
-    this.dataDir = dataDir;
-    this.file = path.join(dataDir, 'show.json');
+    this.root = dataDir;
     this.listeners = new Set();
     this.endedSeen = new Set();
-    fs.mkdirSync(path.join(dataDir, 'media'), { recursive: true });
+    this.projects = new Projects(dataDir);
+    this._saveTimer = null;
+    this._load(this.projects.dirOf(this.projects.current));
+    // Reprise après arrêt brutal : le direct en cours (clips actifs, diapo) est restauré.
+    const lc = this.state.live.comp;
+    const wasLive = this.state.live.program || Object.keys(lc?.active || {}).length;
+    this.state.recovery = this.recoveredFrom || wasLive ? { at: Date.now(), from: this.recoveredFrom || null, live: !!wasLive } : null;
+    this.license = new License(dataDir);
+    this.state.license = this.license.status();
+    this.history.publish();
+  }
+
+  // Dossier du projet ouvert : show.json, médias, sauvegardes.
+  get dataDir() { return this.dir; }
+  get mediaDir() { return path.join(this.dir, 'media'); }
+
+  _load(dir) {
+    this.dir = dir;
+    this.file = path.join(dir, 'show.json');
+    fs.mkdirSync(path.join(dir, 'media'), { recursive: true });
     this.state = defaultState();
-    this.backups = new Backups(dataDir);
+    this.backups = new Backups(dir);
     this.history = new History(this);
+    this.recoveredFrom = null;
     try {
       let saved;
       try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) {
@@ -197,14 +268,107 @@ export class Store {
     this.state.comp = normalizeComp(this.state.comp, this.state.cues);
     // Un média resté "converting" après un crash ne finira jamais.
     for (const m of this.state.media) if (m.status === 'converting') m.status = 'error', m.error = 'Conversion interrompue';
-    this._saveTimer = null;
-    // Reprise après arrêt brutal : le direct en cours (clips actifs, diapo) est restauré.
-    const lc = this.state.live.comp;
-    const wasLive = this.state.live.program || Object.keys(lc?.active || {}).length;
-    this.state.recovery = this.recoveredFrom || wasLive ? { at: Date.now(), from: this.recoveredFrom || null, live: !!wasLive } : null;
-    this.license = new License(dataDir);
-    this.state.license = this.license.status();
+    this.state.project = { id: this.projects.current };
+  }
+
+  // ------------------------------------------------------------ projets
+  // Chaque projet a son dossier (show, médias, sauvegardes). Changer de projet
+  // garde ce qui vit au-delà du show : réglages machine, enregistrement en cours,
+  // invités connectés, sources NDI, licence…
+  listProjects() {
+    return this.projects.list().map((p) => {
+      const cur = p.id === this.projects.current;
+      let name = cur ? this.state.show.name : '', media = cur ? this.state.media.length : 0, cues = cur ? this.state.cues.length : 0, updatedAt = 0;
+      const file = path.join(this.projects.dirOf(p.id), 'show.json');
+      try { updatedAt = fs.statSync(file).mtimeMs; } catch {}
+      if (!cur) {
+        try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); name = d.show?.name || ''; media = d.media?.length || 0; cues = d.cues?.length || 0; } catch {}
+      }
+      return { ...p, name: name || 'Sans titre', media, cues, updatedAt, current: cur };
+    });
+  }
+
+  _switch(id, prepare) {
+    clearTimeout(this._saveTimer);
+    try { this.save(); } catch {}
+    const prev = this.state;
+    if (prepare) prepare(this.projects.dirOf(id));
+    this.projects.setCurrent(id);
+    this._load(this.projects.dirOf(id));
+    const s = this.state;
+    for (const k of MACHINE_KEYS) if (k in prev.settings) s.settings[k] = prev.settings[k];
+    // Rien n'arrive à l'antenne tout seul en ouvrant un projet.
+    s.live = { ...s.live, program: null, preview: null, blackout: false, overlay: null, overlayScenes: [], playback: null, locked: false,
+      comp: defaultLiveComp(), rec: prev.live.rec, stream: prev.live.stream };
+    Object.assign(s, { guests: prev.guests || [], ndi: prev.ndi, nativeInfo: prev.nativeInfo, license: prev.license, appUpdate: prev.appUpdate, ptzNdi: prev.ptzNdi, recovery: null });
+    this.endedSeen.clear();
     this.history.publish();
+    this.emit('project');
+    this.save();
+    return { ok: true, id };
+  }
+
+  newProject(name = '') {
+    const prev = this.state;
+    const id = this.projects.add();
+    return this._switch(id, (dir) => {
+      const st = defaultState();
+      st.show.name = String(name || '').trim().slice(0, 120) || 'Nouveau projet';
+      st.settings = { ...st.settings, ...prev.settings };
+      st.outputs = structuredClone(prev.outputs);
+      for (const o of st.outputs) { if (o.logoMediaId) o.logoMediaId = null; }
+      // Logos de l'entreprise : repris dans le nouveau projet (fichiers copiés).
+      fs.mkdirSync(path.join(dir, 'media'), { recursive: true });
+      const keep = new Set([prev.settings.companyLogoMediaId, prev.settings.logoMediaId].filter(Boolean));
+      st.settings.companyLogoMediaId = null; st.settings.logoMediaId = null;
+      for (const m of prev.media.filter((x) => keep.has(x.id))) {
+        st.media.push(copyMedia(m, this.mediaDir, path.join(dir, 'media')));
+        if (m.id === prev.settings.companyLogoMediaId) st.settings.companyLogoMediaId = m.id;
+        if (m.id === prev.settings.logoMediaId) st.settings.logoMediaId = m.id;
+      }
+      fs.writeFileSync(path.join(dir, 'show.json'), JSON.stringify(st, null, 1));
+    });
+  }
+
+  openProject(id) {
+    if (!this.projects.has(id)) return { error: 'projet introuvable' };
+    if (id === this.projects.current) return { ok: true, id };
+    return this._switch(id);
+  }
+
+  duplicateProject(id, name) {
+    if (!this.projects.has(id)) return { error: 'projet introuvable' };
+    if (id === this.projects.current) { clearTimeout(this._saveTimer); this.save(); }
+    const src = this.projects.dirOf(id);
+    const nid = this.projects.add();
+    const dst = this.projects.dirOf(nid);
+    fs.cpSync(path.join(src, 'media'), path.join(dst, 'media'), { recursive: true });
+    const d = JSON.parse(fs.readFileSync(path.join(src, 'show.json'), 'utf8'));
+    d.show = { ...d.show, name: String(name || '').trim().slice(0, 120) || (d.show?.name || 'Projet') + ' (copie)' };
+    d.live = { ...d.live, program: null, comp: defaultLiveComp() };
+    fs.writeFileSync(path.join(dst, 'show.json'), JSON.stringify(d, null, 1));
+    this.emit('projects');
+    return { ok: true, id: nid };
+  }
+
+  renameProject(id, name) {
+    name = String(name || '').trim().slice(0, 120);
+    if (!name) return { error: 'nom vide' };
+    if (id === this.projects.current) { this.state.show.name = name; this.emit(); return { ok: true }; }
+    const file = path.join(this.projects.dirOf(id), 'show.json');
+    try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); d.show = { ...d.show, name }; fs.writeFileSync(file, JSON.stringify(d, null, 1)); } catch { return { error: 'projet illisible' }; }
+    this.emit('projects');
+    return { ok: true };
+  }
+
+  // Projet supprimé : déplacé dans la corbeille du dossier de données (récupérable).
+  deleteProject(id) {
+    if (!this.projects.has(id)) return { error: 'projet introuvable' };
+    if (id === this.projects.current) return { error: 'ouvrez un autre projet avant de supprimer celui-ci' };
+    if (id === DEFAULT_PROJECT) return { error: 'le premier projet ne peut pas être supprimé' };
+    this.projects.trash(id);
+    this.emit('projects');
+    return { ok: true };
   }
 
   // Bandeau à l'antenne ; retiré tout seul après la durée réglée (Préférences → Bandeau).
@@ -239,7 +403,7 @@ export class Store {
       settings: { ...def.settings, ...data.settings, ...keep },
       live: { ...def.live, comp: defaultLiveComp() },
       timer: { ...def.timer, ...data.timer, running: false },
-      guests: this.state.guests || [], ndi: this.state.ndi, nativeInfo: this.state.nativeInfo, license: this.state.license, appUpdate: this.state.appUpdate,
+      guests: this.state.guests || [], ndi: this.state.ndi, nativeInfo: this.state.nativeInfo, license: this.state.license, appUpdate: this.state.appUpdate, project: this.state.project,
     };
     this.state.comp = normalizeComp(this.state.comp, this.state.cues);
     this.history = new History(this);
@@ -256,7 +420,7 @@ export class Store {
 
   save() {
     const tmp = this.file + '.tmp';
-    const { history, recovery, appUpdate, license, ...rest } = this.state;
+    const { history, recovery, appUpdate, license, project, ...rest } = this.state;
     fs.writeFileSync(tmp, JSON.stringify(rest, null, 1));
     fs.renameSync(tmp, this.file);
     // Sauvegarde horodatée régulière (Préférences → Système et sauvegarde).

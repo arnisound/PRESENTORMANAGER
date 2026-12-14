@@ -13,7 +13,10 @@ app.setName('PresenThor');
 const ICON = path.join(__dirname, '..', 'public', 'brand', 'logo-512.png');
 // Réglages vidéo lus avant le démarrage (Préférences → Vidéo et performances).
 const bootSettings = (() => {
-  try { return JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'data', 'show.json'), 'utf8')).settings || {}; } catch { return {}; }
+  const data = path.join(app.getPath('userData'), 'data');
+  let dir = data;
+  try { const p = JSON.parse(fs.readFileSync(path.join(data, 'projects.json'), 'utf8')); if (p.current && p.current !== 'default') dir = path.join(data, 'projects', p.current); } catch {}
+  try { return JSON.parse(fs.readFileSync(path.join(dir, 'show.json'), 'utf8')).settings || {}; } catch { return {}; }
 })();
 if (bootSettings.gpuAcceleration === false) app.disableHardwareAcceleration();
 if (bootSettings.gpuForce) app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -232,7 +235,10 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(isMac ? [{ role: 'appMenu' }] : []),
     { label: 'Fichier', submenu: [
-      { label: 'Ouvrir le dossier des médias', click: () => shell.openPath(path.join(app.getPath('userData'), 'data', 'media')) },
+      { label: 'Nouveau projet…', accelerator: 'CommandOrControl+N', click: () => control?.webContents.send('menu', 'project-new') },
+      { label: 'Projets…', accelerator: 'CommandOrControl+O', click: () => control?.webContents.send('menu', 'projects') },
+      { type: 'separator' },
+      { label: 'Ouvrir le dossier des médias du projet', click: () => shell.openPath(server.store.mediaDir) },
       { label: 'Ouvrir la régie dans le navigateur', click: () => shell.openExternal(server.url + '/control/') },
       { type: 'separator' }, isMac ? { role: 'close' } : { role: 'quit', label: 'Quitter' },
     ] },
@@ -336,7 +342,7 @@ app.whenReady().then(async () => {
   screen.on('display-metrics-changed', notify);
 
   // PowerPoint natif (animations conservées) si PowerPoint est installé.
-  server.store.native = await NativeDeck.create({ server, mediaDir: path.join(dataDir, 'media') });
+  server.store.native = await NativeDeck.create({ server, mediaDir: () => server.store.mediaDir });
 
   // Enregistrement et streaming du programme.
   const { ffmpeg } = await import(pathToFileURL(path.join(__dirname, '..', 'server', 'video.js')).href);

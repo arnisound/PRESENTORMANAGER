@@ -1,6 +1,7 @@
 // Régie PresenThor : grille calques × colonnes (déclenchement de clips en direct),
 // moniteurs, propriétés Composition / Calque / Clip, navigateur de médias et sources.
 import { brandFor, brandHtml, startPerfReport, deckOf, slideLabel, Client, bindClicker, esc, fmtTime, timerValue, timerVisible, getPin } from '/shared/client.js';
+import { askText } from '/shared/ask.js';
 import { Stage, describe, pdfThumb, joinUrl } from '/shared/renderer.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 import { openSceneEditor } from '/control/scene-editor.js';
@@ -12,6 +13,7 @@ import { ltTabHtml, bindLt } from './lt-ui.js';
 import { startExtControl, fmtTc } from './ext-control.js';
 import { openPrefs } from '/control/prefs.js';
 import { openDevices, devicesSync } from './devices-ui.js';
+import { openProjects, newProject } from './projects-ui.js';
 import { guestStream, setReturnTracks } from '/shared/rtc.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -182,8 +184,12 @@ function thumbHtml(cue) {
 let renderT = null;
 function scheduleRender() { if (!renderT) renderT = requestAnimationFrame(() => { renderT = null; if (S) renderAll(); }); }
 
+let projectId = null;
 function onState(state) {
   S = state;
+  // Autre projet ouvert : sélection et onglets repartent de zéro.
+  if (S.project?.id && projectId && S.project.id !== projectId) { sel = null; selLayerId = null; queueMicrotask(() => renderBrowser(true)); }
+  projectId = S.project?.id || projectId;
   if (!selLayerId || !layerById(selLayerId)) selLayerId = S.comp.layers[S.comp.layers.length - 1]?.id;
   if (sel && (!layerById(sel.layerId) || sel.col >= S.comp.columns.length)) sel = null;
   renderAll();
@@ -1086,15 +1092,13 @@ document.addEventListener('dblclick', (e) => {
   const ch = e.target.closest('.colhead');
   if (ch) {
     const i = +ch.dataset.col;
-    const name = prompt('Nom de la colonne :', S.comp.columns[i].name);
-    if (name != null) send({ type: 'comp.column.update', index: i, name });
+    askText('Nom de la colonne :', S.comp.columns[i].name).then((name) => { if (name != null) send({ type: 'comp.column.update', index: i, name }); });
     return;
   }
   const lh = e.target.closest('.lname');
   if (lh) {
     const id = lh.closest('[data-layer-head]').dataset.layerHead;
-    const name = prompt('Nom du calque :', layerById(id).name);
-    if (name != null) send({ type: 'comp.layer.update', id, patch: { name } });
+    askText('Nom du calque :', layerById(id).name).then((name) => { if (name != null) send({ type: 'comp.layer.update', id, patch: { name } }); });
     return;
   }
   const m = e.target.closest('[data-media]');
@@ -1287,6 +1291,8 @@ const undo = async (dir) => { const r = await client.send({ type: dir < 0 ? 'und
 $('#undo').onclick = () => undo(-1);
 $('#redo').onclick = () => undo(1);
 $('#devices-btn').onclick = () => openDevices();
+$('#projects-btn').onclick = () => openProjects({ toast, getState: () => S });
+desktop?.onMenu?.((what) => { if (what === 'projects') openProjects({ toast, getState: () => S }); if (what === 'project-new') newProject({ toast, getState: () => S }); });
 $('#check-btn').onclick = () => openCheck({ send, toast, onResult: (r) => { $('#check-btn').dataset.level = r.errors ? 'error' : r.warnings ? 'warn' : 'ok'; } });
 $('#lock-btn').onclick = () => {
   const on = !S.live.locked;
@@ -1476,7 +1482,7 @@ document.addEventListener('contextmenu', (e) => {
     const i = +ch.dataset.col;
     return openMenu(e.clientX, e.clientY, [
       ['Déclencher la colonne', () => send({ type: 'comp.column.trigger', col: i })],
-      ['Renommer…', () => { const n = prompt('Nom de la colonne :', S.comp.columns[i].name); if (n != null) send({ type: 'comp.column.update', index: i, name: n }); }],
+      ['Renommer…', () => askText('Nom de la colonne :', S.comp.columns[i].name).then((n) => { if (n != null) send({ type: 'comp.column.update', index: i, name: n }); })],
       ['Insérer une colonne après', () => send({ type: 'comp.column.add', index: i })],
       '-',
       ['Supprimer la colonne', () => ask('Supprimer cette colonne ?') && send({ type: 'comp.column.remove', index: i })],

@@ -3,6 +3,7 @@
 // utilisable sur tablette). Les mouvements sont renvoyés tant qu'on les tient :
 // si la liaison se coupe, la caméra s'arrête d'elle-même.
 import { esc } from '/shared/client.js';
+import { askText } from '/shared/ask.js';
 
 export const isPtzCue = (c) => !!c && (c.type === 'ndi' || (c.type === 'camera' && c.ptz?.host)) && c.ptz?.enabled !== false;
 export const ptzCapable = (c) => !!c && (c.type === 'ndi' || c.type === 'camera');
@@ -175,10 +176,11 @@ export function bindPtz({ send, getCue, toast }) {
     const c = getCue(pad.dataset.ptz);
     const names = [...(c?.ptz?.presets || [])];
     const i = +pre.dataset.ptzPre;
-    const n = prompt(`Nom du préréglage ${i + 1} :`, names[i] || '');
+    askText(`Nom du préréglage ${i + 1} :`, names[i] || '').then((n) => {
     if (n == null) return;
     names[i] = n;
     send({ type: 'cue.update', id: c.id, patch: { ptz: { presets: Array.from({ length: Math.max(names.length, i + 1) }, (_, k) => names[k] || '') } } });
+    });
   });
 
   // Flèches du clavier quand la souris est sur un pupitre (Maj = plus vite).

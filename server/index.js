@@ -37,9 +37,11 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
   const stopNdi = startNdiDiscovery(store);
   store.ptz = new PtzManager();
   store.state.ptzNdi = PtzManager.ndiAvailable();
-  const mediaDirPath = path.join(dataDir, 'media');
-  store.mediaTasks = { optimize: (m, opts) => optimizeVideo(m, mediaDirPath, () => store.emit(), opts) };
-  // Shows existants : prépare en arrière-plan les vidéos importées avant cette version.
+  store.mediaTasks = { optimize: (m, opts) => optimizeVideo(m, store.mediaDir, () => store.emit(), opts) };
+  // Shows existants (et projet que l'on ouvre) : prépare en arrière-plan les vidéos
+  // importées avant cette version.
+  const prepareMedia = () => {
+  const mediaDirPath = store.mediaDir;
   for (const m of store.state.media) {
     if (m.optimize) m.optimize = null;
     if (m.kind === 'video' && !m.thumb && ffmpeg()) queueVideo(() => prepareVideo(m, path.join(mediaDirPath, m.file), mediaDirPath, () => store.emit()));
@@ -58,7 +60,9 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
     }
     if (m.kind === 'audio' && m.duration == null && ffmpeg()) queueVideo(async () => { m.duration = (await probeFull(path.join(mediaDirPath, m.file))).duration; store.emit(); });
   }
-  const mediaDir = path.join(dataDir, 'media');
+  };
+  prepareMedia();
+  store.onChange((st, kind) => { if (kind === 'project') prepareMedia(); });
   const app = express();
   const server = http.createServer(app);
 
@@ -72,7 +76,13 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
   app.disable('x-powered-by');
   app.use(express.json({ limit: '2mb' }));
   app.use('/vendor/pdfjs', express.static(require_('pdfjs-dist/build'), { maxAge: '7d' }));
-  app.use('/media', express.static(mediaDir, { maxAge: '1h', acceptRanges: true }));
+  // Médias du projet ouvert (le dossier change avec le projet).
+  const mediaStatic = new Map();
+  app.use('/media', (req, res, next) => {
+    const dir = store.mediaDir;
+    if (!mediaStatic.has(dir)) mediaStatic.set(dir, express.static(dir, { maxAge: '1h', acceptRanges: true }));
+    mediaStatic.get(dir)(req, res, next);
+  });
   app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
   app.get('/v', (req, res) => res.redirect('/vote/'));
 
@@ -97,7 +107,7 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
 
   const upload = multer({
     storage: multer.diskStorage({
-      destination: mediaDir,
+      destination: (req, file, cb) => cb(null, store.mediaDir),
       filename: (req, file, cb) => {
         // multer décode les noms en latin1 : on les remet en UTF-8 (accents).
         file.originalname = Buffer.from(file.originalname, 'latin1').toString('utf8');
@@ -117,11 +127,11 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
         const media = { id: f.mediaId, name: f.originalname, file: f.filename, size: f.size, kind: kindOf(f.originalname), status: 'processing', addedAt: Date.now() };
         store.state.media.push(media);
         created.push(media);
-        processMedia(media, f.path, mediaDir, () => {
+        processMedia(media, f.path, store.mediaDir, () => {
           // Préférence : réencoder automatiquement les formats délicats (HEVC, ProRes…).
           if (media.needsOptimize && store.state.settings.autoOptimize && !media._autoOpt && !media.optimize) {
             media._autoOpt = true;
-            optimizeVideo(media, mediaDir, () => store.emit());
+            optimizeVideo(media, store.mediaDir, () => store.emit());
           }
           store.emit();
         });
@@ -241,7 +251,7 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
   // Vérification avant spectacle.
   app.get('/api/check', async (req, res) => {
     if (!authorized(req)) return res.status(401).end();
-    res.json(await preShowCheck(store, { mediaDir, screens: counters().outputs, officeConverters, ffmpegOk: !!ffmpeg(), backups: store.backups, pin }));
+    res.json(await preShowCheck(store, { mediaDir: store.mediaDir, screens: counters().outputs, officeConverters, ffmpegOk: !!ffmpeg(), backups: store.backups, pin }));
   });
   // Sauvegardes horodatées : liste, sauvegarde immédiate, restauration.
   app.get('/api/backups', (req, res) => {
@@ -259,19 +269,40 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
       res.json({ ok: true, name: store.backups.write(store.state, 'manuelle') });
     } catch (e) { res.status(400).json({ error: e.message }); }
   });
+  // Projets : un dossier (show + médias + sauvegardes) par projet.
+  app.get('/api/projects', (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    res.json({ current: store.projects.current, list: store.listProjects() });
+  });
+  app.post('/api/projects', (req, res) => {
+    if (!authorized(req)) return res.status(401).end();
+    const { action, id, name } = req.body || {};
+    if (store.state.live.locked && action !== 'rename') return res.status(423).json({ error: 'Régie verrouillée (mode spectacle)' });
+    try {
+      const r = action === 'new' ? store.newProject(name)
+        : action === 'open' ? store.openProject(String(id))
+        : action === 'duplicate' ? store.duplicateProject(String(id), name)
+        : action === 'rename' ? store.renameProject(String(id), name)
+        : action === 'delete' ? store.deleteProject(String(id))
+        : { error: 'action inconnue' };
+      res.status(r.error ? 400 : 200).json(r);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
   // Paquet de spectacle : show + tous ses médias dans un seul fichier, pour changer de machine.
   app.get('/api/package', (req, res) => {
     if (!authorized(req)) return res.status(401).end();
     const name = (store.state.show.name || 'show').replace(/[\\/:*?"<>|]+/g, '-');
     res.attachment(`${name}.presenthor`);
     res.type('application/x-tar');
-    writePackage(res, store.state, mediaDir).catch(() => res.destroy());
+    writePackage(res, store.state, store.mediaDir).catch(() => res.destroy());
   });
   app.post('/api/package', async (req, res) => {
     if (!authorized(req)) return res.status(401).end();
     if (store.state.live.locked) return res.status(423).json({ error: 'Régie verrouillée (mode spectacle)' });
     try {
-      const { show, files } = await readPackage(req, mediaDir);
+      // Paquet ouvert comme nouveau projet (?asProject=1) ou à la place du projet ouvert.
+      if (req.query.asProject) store.newProject('Import');
+      const { show, files } = await readPackage(req, store.mediaDir);
       const r = store.importShow(show);
       res.status(r.error ? 400 : 200).json({ ...r, files });
     } catch (e) { res.status(400).json({ error: e.message }); }
@@ -280,8 +311,8 @@ export async function startServer({ port = 4517, host = '0.0.0.0', dataDir = pat
   // Rapport de diagnostic (à joindre à une demande d'assistance).
   app.get('/api/diagnostic', async (req, res) => {
     if (!authorized(req)) return res.status(401).end();
-    const check = await preShowCheck(store, { mediaDir, screens: counters().outputs, officeConverters, ffmpegOk: !!ffmpeg(), backups: store.backups, pin }).catch(() => null);
-    const rep = diagnosticReport({ store, version: APP_VERSION, dataDir, screens: counters().outputs, perf: lastPerf, osc: osc.status(), check });
+    const check = await preShowCheck(store, { mediaDir: store.mediaDir, screens: counters().outputs, officeConverters, ffmpegOk: !!ffmpeg(), backups: store.backups, pin }).catch(() => null);
+    const rep = diagnosticReport({ store, version: APP_VERSION, dataDir: store.dataDir, screens: counters().outputs, perf: lastPerf, osc: osc.status(), check });
     res.attachment(`presenthor-diagnostic-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`).json(rep);
   });
 

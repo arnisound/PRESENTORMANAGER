@@ -655,6 +655,25 @@ Nombre de sauvegardes gardées => Number of backups kept
 Sauvegarde du show => Show backup
 L'export contient la grille, les réglages, les sondages ; les fichiers médias restent dans le dossier de l'app. => The export contains the grid, settings and polls; media files stay in the app folder.
 Exporter (.json) => Export (.json)
+Projets => Projects
+＋ Nouveau projet => ＋ New project
+Nouveau projet => New project
+Importer un paquet… => Import a package…
+Ouvrir le paquet .presenthor (show + médias) comme nouveau projet => Open a .presenthor package (show + media) as a new project
+Ouvrir un paquet .presenthor (show + médias) comme nouveau projet => Open a .presenthor package (show + media) as a new project
+ouvert => open
+Exporter (paquet) => Export (package)
+Renommer => Rename
+Dupliquer => Duplicate
+Nom du nouveau projet : => Name of the new project:
+Nouveau nom : => New name:
+Liste des projets indisponible. => Project list unavailable.
+Paquet importé comme nouveau projet => Package imported as a new project
+Import du paquet… => Importing package…
+Projets : nouveau, ouvrir, dupliquer… (chaque projet a ses propres médias) => Projects: new, open, duplicate… (each project has its own media)
+Chaque projet garde ses propres médias, clips, conducteur et sauvegardes. Les réglages de cette machine (cartes son, réseau, NDI, OSC, langue…) restent les mêmes d'un projet à l'autre. Un projet supprimé va dans le dossier « corbeille » des données de PresenThor. => Each project keeps its own media, clips, run sheet and backups. This machine's settings (sound cards, network, NDI, OSC, language…) stay the same from one project to another. A deleted project goes to the "corbeille" (trash) folder in PresenThor's data.
+ouvrez un autre projet avant de supprimer celui-ci => open another project before deleting this one
+le premier projet ne peut pas être supprimé => the first project cannot be deleted
 Encadrement => Frame
 Activer => Enable
 Fin blanc => Thin white
@@ -914,6 +933,8 @@ export const EN_PATTERNS = [
   [/^Calque (\d+)$/, 'Layer $1'],
   [/^Étape (\d+)$/, 'Cue $1'],
   [/^(\d+) bandeau\(x\) ajouté\(s\)$/, '$1 lower third(s) added'],
+  [/^Projet « (.*) » (créé|ouvert)$/, (t, m, n, k) => `Project "${n}" ${k === 'créé' ? 'created' : 'opened'}`],
+  [/^Supprimer le projet « (.*) » et ses médias \? Il sera déplacé dans la corbeille\.$/, 'Delete project "$1" and its media? It will be moved to the trash.'],
   [/^Remplacer les (\d+) bandeaux de la liste \?$/, 'Replace the $1 lower thirds in the list?'],
   [/^(.+) — PresenThor$/, (t, m, a) => `${t(a)} — PresenThor`],
 ];

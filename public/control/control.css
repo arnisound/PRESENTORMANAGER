@@ -505,3 +505,15 @@ body.panel-mode .top .brand-txt { display: flex !important; }
   .cell, .colhead, .grid, .menu button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .menu button { padding: 10px 14px; }
 }
+
+/* Projets */
+.modal-box.projects { width: min(820px, 96vw); height: auto; max-height: 88vh; }
+.pj-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pj-list li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #ffffff08; border: 1px solid var(--line); border-radius: 8px; }
+.pj-list li.cur { border-color: var(--accent); }
+.pj-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pj-name b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.pj-name small { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+.pj-badge { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #111; background: var(--accent); border-radius: 4px; padding: 1px 6px; }
+.top .projects-btn { flex-shrink: 0; }
+body.panel-mode .projects-btn { display: none !important; }

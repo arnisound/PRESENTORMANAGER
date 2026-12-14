@@ -2,6 +2,7 @@
 // actions avec accusé de réception. Partagé par toutes les pages.
 
 import { setLang } from '/shared/i18n.js';
+import { askText } from '/shared/ask.js';
 
 const PIN_KEY = 'presenthor.pin';
 
@@ -63,8 +64,15 @@ export class Client {
       this.status('offline');
       if (e.code === 4003 || e.code === 4004) { this.onStatus?.(e.code === 4003 ? 'refused' : 'replaced'); return; }
       if (e.code === 4001) {
-        const p = prompt('Code PIN de la régie :');
-        if (p != null) setPin(p);
+        // Code PIN demandé une seule fois, puis reconnexion.
+        if (this.askingPin) return;
+        this.askingPin = true;
+        askText('Code PIN de la régie :', '', { type: 'password' }).then((p) => {
+          this.askingPin = false;
+          if (p != null) setPin(p);
+          this.retryT = setTimeout(() => this.connect(), 200);
+        });
+        return;
       }
       this.retryT = setTimeout(() => this.connect(), Math.min(2000, 250 * 2 ** this.retry++));
     };
