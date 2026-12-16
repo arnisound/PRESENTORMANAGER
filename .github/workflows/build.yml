@@ -13,13 +13,19 @@ on:
 permissions:
   contents: write
 
+# Un nouveau push annule le build précédent encore en attente sur la même branche :
+# les machines Mac sont rares, on ne les occupe pas pour une version déjà dépassée.
+concurrency:
+  group: installeurs-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest        # Mac Apple Silicon (M1, M2, M3…)
+          - os: macos-15            # Mac Apple Silicon (M1, M2, M3…) — étiquette fixe, plus disponible que macos-latest
             target: --mac dmg --arm64
             artifact: PresenThor-Mac-AppleSilicon
           - os: macos-15-intel      # Mac Intel
