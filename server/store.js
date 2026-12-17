@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep, cleanCrop, cleanFrame } from './comp.js';
+import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep, cleanCrop, cleanFrame, sanitizeEffects } from './comp.js';
 import { History, Backups } from './safety.js';
 import { License } from './license.js';
 import { toAction } from '../public/shared/commands.js';
@@ -1048,7 +1048,11 @@ function sanitizeLayers(layers, cues, selfId) {
     x: num(l.x, 0), y: num(l.y, 0), w: num(l.w, 1, 0.01, 3), h: num(l.h, 1, 0.01, 3),
     opacity: num(l.opacity, 1, 0, 1),
     fit: ['contain', 'cover', 'fill'].includes(l.fit) ? l.fit : 'contain',
-    crop: { l: num(l.crop?.l, 0, 0, 0.9), t: num(l.crop?.t, 0, 0, 0.9), r: num(l.crop?.r, 0, 0, 0.9), b: num(l.crop?.b, 0, 0, 0.9) },
+    // Rognage en % comme sur les clips (anciennes scènes : fractions 0 à 0,9, converties).
+    crop: cleanCrop(l.cropV === 2 ? l.crop : Object.fromEntries(['l', 't', 'r', 'b'].map((k) => [k, Math.min(49, (+l.crop?.[k] || 0) * 100)]))),
+    cropV: 2,
+    frame: cleanFrame(l.frame),
+    effects: sanitizeEffects(l.effects),
     radius: num(l.radius, 0, 0, 0.5),
     visible: l.visible !== false,
     main: !!l.main,

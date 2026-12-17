@@ -55,6 +55,7 @@ blockquote { font-size: 4.6cqw; font-weight: 650; line-height: 1.25; margin: 0; 
 .scene-layer { position: absolute; overflow: hidden; }
 .scene-inner { position: absolute; }
 .scene-inner > .stage { position: absolute; inset: 0; }
+.scene-layer.framed, .scene-layer.framed > .scene-inner > .stage { overflow: visible; }
 .scene-inner[data-fit="cover"] .layer .fit { object-fit: cover; width: 100%; height: 100%; }
 .scene-inner[data-fit="fill"] .layer .fit { object-fit: fill; width: 100%; height: 100%; }
 .stage-ovscene { position: absolute; inset: 0; pointer-events: none; }

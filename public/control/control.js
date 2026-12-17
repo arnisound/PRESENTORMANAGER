@@ -5,6 +5,7 @@ import { askText } from '/shared/ask.js';
 import { Stage, describe, pdfThumb, joinUrl } from '/shared/renderer.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 import { openSceneEditor } from '/control/scene-editor.js';
+import { FX, FRAME_PRESETS } from '/control/fx-defs.js';
 import { openMappingEditor } from '/control/mapping-editor.js';
 import { bindPtz, ptzSettingsHtml, ptzPadHtml, ptzCapable, isPtzCue } from '/control/ptz-pad.js';
 import { openCheck, openBackups } from './safety-ui.js';
@@ -22,18 +23,6 @@ const ICONS = { slides: '📑', video: '🎬', image: '🖼', audio: '🎵', web
 const TYPE_LABEL = { slides: 'PRÉSENTATION', video: 'VIDÉO', image: 'IMAGE', audio: 'AUDIO', web: 'WEB', camera: 'CAMÉRA', ndi: 'NDI', scene: 'SCÈNE', window: 'FENÊTRE', guest: 'INVITÉ', poll: 'SONDAGE', qa: 'Q&R', title: 'TEXTE', black: 'NOIR', color: 'COULEUR', qr: 'QR' };
 const BLENDS = [['normal', 'Normal'], ['plus-lighter', 'Ajout (Add)'], ['screen', 'Écran'], ['multiply', 'Produit'], ['overlay', 'Incrustation'], ['lighten', 'Éclaircir'], ['darken', 'Assombrir'], ['difference', 'Différence'], ['color-dodge', 'Densité -'], ['luminosity', 'Luminosité']];
 const MASKS = [['none', 'Aucun'], ['ellipse', 'Ovale'], ['circle', 'Cercle'], ['rounded', 'Coins arrondis'], ['diamond', 'Losange']];
-const FX = {
-  brightness: { label: 'Luminosité', min: 0, max: 3, step: 0.05, def: 1.3 },
-  contrast: { label: 'Contraste', min: 0, max: 3, step: 0.05, def: 1.3 },
-  saturate: { label: 'Saturation', min: 0, max: 3, step: 0.05, def: 1.6 },
-  hue: { label: 'Teinte', min: 0, max: 360, step: 1, def: 90 },
-  blur: { label: 'Flou', min: 0, max: 40, step: 0.5, def: 6 },
-  grayscale: { label: 'Noir & blanc', min: 0, max: 1, step: 0.05, def: 1 },
-  sepia: { label: 'Sépia', min: 0, max: 1, step: 0.05, def: 1 },
-  invert: { label: 'Négatif', min: 0, max: 1, step: 0.05, def: 1 },
-  mirrorX: { label: 'Miroir horizontal' },
-  mirrorY: { label: 'Miroir vertical' },
-};
 const LOOP_MODES = [['loop', 'Boucle'], ['once', 'Une fois (reste sur la fin)'], ['next', 'Puis clip suivant du calque'], ['clear', 'Une fois puis vider le calque']];
 
 // Fenêtre détachée (« ?panel=public » ou « ?panel=live ») : un seul panneau, plein écran.
@@ -395,16 +384,6 @@ function cropBlock(target, cr = {}, withFill = true) {
       <span class="spacer"></span><button class="btn sm" data-act="crop-reset" data-target="${target}">Annuler le rognage</button></div></div>`;
 }
 // Encadrement : modèles prêts à l'emploi, puis réglages fins.
-const FRAME_PRESETS = {
-  fin: ['Fin blanc', { style: 'solid', width: 0.4, radius: 0, shadow: 3, pad: 0, color: '#ffffff', place: 'outside' }],
-  epais: ['Épais couleur', { style: 'solid', width: 1.2, radius: 2, shadow: 4, pad: 0, color: null, place: 'outside' }],
-  arrondi: ['Arrondi ombré', { style: 'solid', width: 0.3, radius: 6, shadow: 6, pad: 0, color: '#ffffff', place: 'outside' }],
-  double: ['Double', { style: 'double', width: 1, radius: 0, shadow: 2, pad: 0, color: '#ffffff', place: 'outside' }],
-  degrade: ['Dégradé', { style: 'gradient', width: 0.8, radius: 3, shadow: 4, pad: 0, color: null, color2: '#2563eb', place: 'outside' }],
-  neon: ['Néon', { style: 'neon', width: 0.35, radius: 3, shadow: 0, pad: 0, color: '#22d3ee', place: 'outside' }],
-  polaroid: ['Photo (passe-partout)', { style: 'solid', width: 0, radius: 0.5, shadow: 5, pad: 1.4, matte: '#ffffff', place: 'outside' }],
-  tv: ['Écran TV', { style: 'solid', width: 1.4, radius: 4, shadow: 6, pad: 0, color: '#18181b', place: 'outside' }],
-};
 function frameBlock(c) {
   const fr = c.frame || {};
   const opt = (k) => `data-frame-opt="${k}"`;

@@ -683,23 +683,20 @@ class Layer {
         box.append(inner);
         el.append(box);
         const startAt = () => (this.stage.state?.live?.program?.cueId === cue.id ? this.stage.state.live.cueAt : this.builtAt);
-        ch = { el: box, inner, stage: new Stage(inner, { ...this.stage.opts, transparent: true, reportEnded: false, startAt, depth: 1 }) };
+        // clipStyle : rognage, cadre et effets s'appliquent toujours, dans l'éditeur comme à l'antenne.
+        ch = { el: box, inner, stage: new Stage(inner, { ...this.stage.opts, clipStyle: true, transparent: true, reportEnded: false, startAt, depth: 1 }) };
         this.children.set(l.id, ch);
       }
-      const c = l.crop || {};
-      const cw = 1 - (c.l || 0) - (c.r || 0), chh = 1 - (c.t || 0) - (c.b || 0);
       Object.assign(ch.el.style, {
         left: l.x * 100 + '%', top: l.y * 100 + '%', width: l.w * 100 + '%', height: l.h * 100 + '%',
         opacity: l.opacity ?? 1, zIndex: i + 1, borderRadius: (l.radius || 0) * 100 + '%',
       });
-      // Recadrage : le contenu est agrandi puis décalé, la boîte du calque masque le reste.
-      Object.assign(ch.inner.style, {
-        width: '100%', height: '100%', left: 0, top: 0, transformOrigin: '0 0',
-        transform: cw < 1 || chh < 1 ? `scale(${1 / cw}, ${1 / chh}) translate(${-(c.l || 0) * 100}%, ${-(c.t || 0) * 100}%)` : '',
-      });
+      ch.el.classList.toggle('framed', !!l.frame?.on); // le cadre déborde de la boîte du calque
+      Object.assign(ch.inner.style, { width: '100%', height: '100%', left: 0, top: 0, transform: '' });
       ch.inner.dataset.fit = l.fit || 'contain';
       const slide = main && main.id === l.id ? d.slide || 1 : l.slide || 1;
-      ch.stage.update(state, describe(state, { cueId: l.cueId, slide }, { depth: 1 }));
+      const st = sceneLayerState(state, l);
+      ch.stage.update(st, describe(st, { cueId: l.cueId, slide }, { depth: 1 }));
     });
   }
 
@@ -1073,6 +1070,24 @@ export function stepFrom(state, pos, dir) {
   }
   if (cue && pos.slide > 1) return { cueId: cue.id, slide: pos.slide - 1 };
   return cues[idx - 1] ? { cueId: cues[idx - 1].id, slide: slideCount(state, cues[idx - 1]) } : null;
+}
+
+// Réglages propres au calque d'une scène (rognage, cadre, effets, cadrage) posés sur
+// la source : le calque se rend exactement comme un clip, avec le même moteur.
+const cropOn = (c) => !!(c && (c.t || c.r || c.b || c.l));
+export function sceneLayerCue(src, l) {
+  if (!src) return src;
+  return {
+    ...src,
+    crop: l.cropV === 2 && cropOn(l.crop) ? l.crop : src.crop,
+    frame: l.frame?.on ? l.frame : src.frame,
+    effects: [...(src.effects || []), ...(l.effects || [])],
+    fit: l.fit === 'contain' ? src.fit || '' : l.fit,
+  };
+}
+function sceneLayerState(state, l) {
+  if (!state?.cues) return state;
+  return { ...state, cues: state.cues.map((c) => (c.id === l.cueId ? sceneLayerCue(c, l) : c)) };
 }
 
 export function mainLayerOf(scene, cues) {
