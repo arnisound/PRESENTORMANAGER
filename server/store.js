@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep, cleanCrop, cleanFrame, sanitizeEffects } from './comp.js';
+import { defaultComp, defaultLiveComp, normalizeComp, compDispatch, compStep, cleanCrop, cleanFrame, sanitizeEffects, beatDispatch, cleanLiveFx } from './comp.js';
 import { History, Backups } from './safety.js';
 import { License } from './license.js';
 import { toAction } from '../public/shared/commands.js';
@@ -89,6 +89,8 @@ function defaultState() {
       lowerThirdAutoHide: 0, // secondes avant de retirer le bandeau tout seul (0 = jamais)
       fadeAll: false, // fondu général : même fondu pour tous les calques
       fadeAllMs: 500,
+      bpm: 120, // tempo des effets live
+      liveFx: cleanLiveFx([]),
       // Public / présentateur
       voteChange: true,
       voteResultsDefault: true,
@@ -137,6 +139,8 @@ function defaultState() {
       comp: defaultLiveComp(), // clips actifs de la composition
       rec: null, // enregistrement en cours { on, file, startedAt, kbps, error }
       stream: null, // diffusion en direct { on, startedAt, kbps, error }
+      beat: { t0: 0 }, // temps 1 du tempo (horloge serveur)
+      fxOn: {}, // effets live allumés sur toute la composition
     },
     comp: defaultComp(), // grille calques × colonnes
     runlist: [], // conducteur façon QLab : étapes déclenchées par GO
@@ -261,7 +265,7 @@ export class Store {
         ...def,
         ...saved,
         settings: { ...def.settings, ...saved.settings },
-        live: { ...def.live, ...saved.live, blackout: false, rec: null, stream: null, comp: { ...defaultLiveComp(), ...saved.live?.comp } },
+        live: { ...def.live, ...saved.live, blackout: false, rec: null, stream: null, fxOn: {}, beat: { t0: 0 }, comp: { ...defaultLiveComp(), ...saved.live?.comp } },
         guests: [],
         timer: { ...def.timer, ...saved.timer },
       };
@@ -510,6 +514,13 @@ export class Store {
       this.emit();
       return { ok: true };
     }
+    // Tempo et effets live : jouables pendant le spectacle (verrouillé ou non), sans historique.
+    if (/^(beat|livefx)\./.test(a?.type || '')) {
+      if (role === 'audience') return { error: 'forbidden' };
+      const r = beatDispatch(this.state, a);
+      if (r.ok) this.emit();
+      return r;
+    }
     if (a?.type === 'recovery.dismiss') { this.state.recovery = null; this.emit(); return { ok: true }; }
     if (a?.type?.startsWith('run.') && role !== 'audience') return this.runDispatch(a);
     if (a?.type === 'license.activate' || a?.type === 'license.remove') {
@@ -585,6 +596,7 @@ export class Store {
         if (patch.ptz) patch.ptz = sanitizePtz({ ...cue.ptz, ...patch.ptz });
         if (patch.crop) patch.crop = cleanCrop({ ...cue.crop, ...patch.crop });
         if (patch.frame) patch.frame = cleanFrame({ ...cue.frame, ...patch.frame });
+        if (patch.effects) patch.effects = sanitizeEffects(patch.effects);
         if (patch.speed != null) {
           // Changement de vitesse en cours de lecture : on garde la position du clip
           // (temps de lecture recalé), la vidéo accélère ou ralentit sans sauter.

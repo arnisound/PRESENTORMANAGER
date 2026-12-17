@@ -484,6 +484,34 @@ body.panel-mode .top .brand-txt { display: flex !important; }
 .lt-table tr.on td { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .lt-paste textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; }
 .fade-ctl { display: inline-flex; align-items: stretch; }
+/* Tempo et effets live */
+.bpm-ctl { display: inline-flex; align-items: stretch; }
+.bpm-ctl #bpm-tap { border-top-right-radius: 0; border-bottom-right-radius: 0; gap: 6px; font-variant-numeric: tabular-nums; min-width: 64px; }
+.bpm-ctl #bpm-open { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 0 8px; }
+.bpm-ctl.fx #bpm-open { background: #7c3aed; border-color: #c4b5fd; color: #fff; animation: lfxGlow 1s ease-in-out infinite alternate; }
+@keyframes lfxGlow { to { box-shadow: 0 0 12px #a78bfa; } }
+.beat-dot { width: 8px; height: 8px; border-radius: 50%; background: #3f3f46; display: inline-block; flex: none; transition: background .05s; }
+.beat-dot.on { background: #a78bfa; box-shadow: 0 0 8px #a78bfa; }
+.beat-dot.on.down { background: #f472b6; box-shadow: 0 0 10px #f472b6; }
+.lfx { display: flex; flex-direction: column; gap: 12px; }
+.lfx-tempo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.lfx-bpm { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.lfx-bpm b { font-size: 30px; font-variant-numeric: tabular-nums; line-height: 1; }
+.lfx-bpm small { color: var(--muted); }
+.lfx-bpm .beat-dot { width: 14px; height: 14px; }
+.lfx-tap { font-size: 16px; padding: 10px 22px; font-weight: 800; letter-spacing: .05em; }
+.lfx-nudge { display: flex; gap: 4px; }
+.lfx-num { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.lfx-num input { width: 76px; }
+.lfx-pad { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.lfx-cell { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.lfx-cell.on { border-color: #a78bfa; box-shadow: 0 0 0 1px #a78bfa, 0 0 18px rgba(167,139,250,.35); }
+.lfx-btn { all: unset; box-sizing: border-box; cursor: pointer; text-align: center; padding: 14px 6px; border-radius: 8px; background: var(--panel3); font-weight: 700; font-size: 13px; user-select: none; touch-action: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.lfx-btn .ico { font-size: 22px; }
+.lfx-cell.on .lfx-btn { background: linear-gradient(135deg, #7c3aed, #db2777); color: #fff; }
+.lfx-cell select { width: 100%; }
+.fx-rate { display: flex; align-items: center; gap: 6px; margin: -2px 0 6px 24px; }
+.fx-rate select { width: auto; }
 .fade-ctl #fade-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .fade-ctl select { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; width: auto; padding: 0 4px; }
 .fade-ctl.on #fade-btn, .fade-ctl.on select { background: #1e3a8a; border-color: #60a5fa; color: #fff; }

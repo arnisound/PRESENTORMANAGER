@@ -219,6 +219,7 @@ export class Stage {
 
   update(state, desc, overlay = null, overlayScenes = null) {
     this.state = state;
+    setBeatClock(state, this.opts.client);
     if (state?.guests) syncGuests(state);
     this.lastDesc = desc;
     this.renderOverlay(overlay);
@@ -1097,11 +1098,34 @@ export function mainLayerOf(scene, cues) {
 
 // ---------------------------------------------------------------- effets / transformations
 // Effets appliqués à un clip ou à un calque, traduits en filtres CSS (temps réel, GPU).
-export function effectsCss(effects = []) {
+// Effets animés au tempo : recalculés à chaque image à partir du nombre de temps écoulés.
+export const BEAT_FX = ['strobe', 'flash', 'colorCycle', 'pulse', 'shake', 'beatBW', 'beatInvert'];
+export function effectsCss(effects = [], beats = null) {
   const f = [], t = [];
-  for (const e of effects) {
+  let animated = false;
+  for (const e of effects || []) {
     if (e.on === false) continue;
     const v = +e.value;
+    if (BEAT_FX.includes(e.type)) {
+      animated = true;
+      if (beats == null) continue;
+      const cyc = beats / (+e.rate || 1), n = Math.floor(cyc), ph = cyc - n;
+      const decay = (1 - ph) ** 3;
+      switch (e.type) {
+        case 'strobe': if (ph >= 0.5) f.push(`opacity(${1 - v})`); break;
+        case 'flash': f.push(`brightness(${1 + 2.5 * v * decay})`); break;
+        case 'colorCycle': f.push(`hue-rotate(${Math.round(ph * 360)}deg) saturate(${1 + v})`); break;
+        case 'pulse': t.push(`scale(${1 + 0.15 * v * decay})`); break;
+        case 'shake': {
+          const a = 3 * v * (0.35 + 0.65 * decay);
+          t.push(`translate(${(Math.sin(beats * 23.1) * a).toFixed(2)}%, ${(Math.cos(beats * 17.3) * a).toFixed(2)}%)`);
+          break;
+        }
+        case 'beatBW': if (n % 2) f.push(`grayscale(${v})`); break;
+        case 'beatInvert': if (n % 2) f.push(`invert(${v})`); break;
+      }
+      continue;
+    }
     switch (e.type) {
       case 'brightness': f.push(`brightness(${v})`); break;
       case 'contrast': f.push(`contrast(${v})`); break;
@@ -1115,7 +1139,36 @@ export function effectsCss(effects = []) {
       case 'mirrorY': t.push('scaleY(-1)'); break;
     }
   }
-  return { filter: f.join(' '), transform: t.join(' ') };
+  return { filter: f.join(' '), transform: t.join(' '), animated };
+}
+
+// Horloge du tempo, commune à la page : bpm + temps 1, sur l'horloge du serveur.
+const beatClock = { bpm: 120, t0: 0, now: () => Date.now() };
+export function setBeatClock(state, client) {
+  beatClock.bpm = +state?.settings?.bpm || 120;
+  beatClock.t0 = state?.live?.beat?.t0 || 0;
+  if (client?.now) beatClock.now = () => client.now();
+}
+export const beatsNow = () => ((beatClock.now() - beatClock.t0) * beatClock.bpm) / 60000;
+// Éléments à effets animés : une seule boucle d'affichage pour toute la page.
+const animEls = new Map();
+let animRaf = 0;
+function animTick() {
+  animRaf = 0;
+  const b = beatsNow();
+  for (const [el, fn] of animEls) {
+    if (!el.isConnected && el._animSeen) { animEls.delete(el); continue; }
+    if (el.isConnected) el._animSeen = true;
+    const st = fn(b);
+    el.style.filter = st.filter;
+    el.style.transform = st.transform;
+  }
+  if (animEls.size) animRaf = requestAnimationFrame(animTick);
+}
+export function animateFx(el, fn) {
+  if (!fn) { animEls.delete(el); return; }
+  animEls.set(el, fn);
+  if (!animRaf) animRaf = requestAnimationFrame(animTick);
 }
 
 export function transformCss(tr = {}, extra = '') {
@@ -1136,6 +1189,7 @@ function applyClipStyle(el, cue) {
   const fx = effectsCss(cue.effects);
   el.style.transform = transformCss(cue.transform, fx.transform);
   el.style.filter = fx.filter;
+  animateFx(el, fx.animated ? (b) => { const f = effectsCss(cue.effects, b); return { filter: f.filter, transform: transformCss(cue.transform, f.transform) }; } : null);
   el.style.clipPath = MASK_CSS[cue.mask] || '';
   applyCrop(el, cue);
 }

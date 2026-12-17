@@ -655,6 +655,39 @@ Nombre de sauvegardes gardées => Number of backups kept
 Sauvegarde du show => Show backup
 L'export contient la grille, les réglages, les sondages ; les fichiers médias restent dans le dossier de l'app. => The export contains the grid, settings and polls; media files stay in the app folder.
 Exporter (.json) => Export (.json)
+Stroboscope => Strobe
+Flash au temps => Beat flash
+Couleurs en boucle => Color cycle
+Pulsation (zoom) => Pulse (zoom)
+Secousse => Shake
+Noir & blanc au temps => Beat black & white
+Négatif au temps => Beat negative
+1/4 temps => 1/4 beat
+1/2 temps => 1/2 beat
+1 temps => 1 beat
+2 temps => 2 beats
+1 mesure => 1 bar
+Cadence => Rate
+Tempo => Tempo
+Temps 1 => Downbeat
+Tout couper => All off
+FX live => Live FX
+⚡ FX live => ⚡ Live FX
+Diviser le tempo par 2 => Halve the tempo
+Doubler le tempo => Double the tempo
+Recale le temps 1 maintenant => Set the downbeat now
+Tapez au moins 2 fois en rythme (touche T) => Tap at least twice in rhythm (T key)
+Tempo des effets live : tapez en rythme (touche T) => Live effects tempo: tap in rhythm (T key)
+Effets live (stroboscope, flash, couleurs…) => Live effects (strobe, flash, colors…)
+Clic : allumer / éteindre · Maintenir : seulement tant qu'on appuie => Click: on / off · Hold: only while pressed
+Intensité => Intensity
+Pour toute la sortie d'un coup : onglet « ⚡ FX live ». => For the whole output at once: “⚡ Live FX” tab.
+Les effets live s'appliquent à toute la composition, sur toutes les sorties, synchronisés au tempo. Les bandeaux et habillages restent propres. Effets au tempo sur un seul calque ou un seul clip : onglet « Effets ». => Live effects apply to the whole composition, on every output, in sync with the tempo. Lower thirds and overlays stay clean. Tempo effects on a single layer or clip: “Effects” tab.
+Tempo : taper => Tempo: tap
+Tempo : temps 1 => Tempo: downbeat
+Tempo : régler (BPM) => Tempo: set (BPM)
+Effet live (bascule) : strobe, flash, couleurs, pulse, secousse, nb, negatif => Live effect (toggle): strobe, flash, couleurs, pulse, secousse, nb, negatif
+Effets live : tout couper => Live effects: all off
 Adoucir => Soften
 Le rognage porte sur l'image elle-même, jamais sur les bandes noires. => Cropping applies to the picture itself, never to the black bars.
 Réseau => Network
@@ -931,6 +964,8 @@ export const EN = RAW.split('\n').map((l) => l.split(' => ')).filter((p) => p.le
 const plural = (n, one, many) => `${n} ${+n === 1 ? one : many}`;
 // Textes avec une partie variable : (t, correspondance, groupes…) => traduction.
 export const EN_PATTERNS = [
+  [/^Au tempo \((.+) BPM\)$/, 'On the beat ($1 BPM)'],
+  [/^à (.+) BPM$/, 'at $1 BPM'],
   [/^Colonne (\d+)$/, 'Column $1'],
   [/^(\d+)\. (.+)$/, (t, m, n, name) => `${n}. ${t(name)}`],
   [/^Déclencher la colonne \(touche (.+)\) · double-clic : renommer$/, 'Trigger the column (key $1) · double-click: rename'],

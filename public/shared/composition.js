@@ -2,7 +2,7 @@
 // et mélangés en temps réel — opacité, mode de fusion, transformation, effets,
 // masque. Chaque calque garde le rendu "sans coupure" (préparation puis fondu).
 import { deckOf, origSlide, slideLabel } from './client.js';
-import { Stage, describe, effectsCss, transformCss, MASK_CSS, clipGain, masterGain, layerCropCss } from './renderer.js';
+import { Stage, describe, effectsCss, transformCss, MASK_CSS, clipGain, masterGain, layerCropCss, animateFx, setBeatClock } from './renderer.js';
 
 export class CompositionView {
   /**
@@ -34,6 +34,12 @@ export class CompositionView {
     this.state = state;
     const comp = state.comp;
     if (!comp) return;
+    setBeatClock(state, this.opts.client);
+    // Effets live (tempo) sur toute la composition, sous les bandeaux et habillages.
+    const on = this.opts.only ? {} : state.live.fxOn || {};
+    const liveFx = (state.settings?.liveFx || []).filter((e) => on[e.type]);
+    if (liveFx.length) animateFx(this.layersEl, (b) => effectsCss(liveFx, b));
+    else { animateFx(this.layersEl, null); this.layersEl.style.filter = ''; this.layersEl.style.transform = ''; }
     const live = state.live.comp || { active: {} };
     const solo = comp.layers.some((l) => l.solo);
     // Routage : un calque va dans la composition principale et/ou sur des sorties précises (AUX).
@@ -82,6 +88,8 @@ export class CompositionView {
         maskImage: lcrop.mask, webkitMaskImage: lcrop.mask,
         maskComposite: lcrop.mask ? 'intersect' : '', webkitMaskComposite: lcrop.mask ? 'source-in' : '',
       });
+      const lfx = layer.effects, ltr = layer.transform;
+      animateFx(L.el, fx.animated ? (b) => { const f = effectsCss(lfx, b); return { filter: f.filter, transform: [transformCss(ltr, f.transform), lcrop.transform].filter(Boolean).join(' ') }; } : null);
       const cueId = live.active?.[layer.id];
       const desc = cueId ? describe(state, { cueId, slide: live.slides?.[cueId] || 1 }) : { key: 'none', type: 'black' };
       L.stage.update(state, desc);

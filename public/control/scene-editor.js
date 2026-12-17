@@ -3,7 +3,7 @@
 // l'écran public se met à jour pendant le réglage.
 import { esc } from '/shared/client.js';
 import { Stage, describe } from '/shared/renderer.js';
-import { FX, FRAME_PRESETS } from '/control/fx-defs.js';
+import { FX, FRAME_PRESETS, RATES } from '/control/fx-defs.js';
 
 const ICON = { slides: '📑', video: '🎬', image: '🖼', audio: '🎵', web: '🌐', camera: '🎥', ndi: '📡', poll: '📊', qa: '💬', title: '🅃', black: '⬛' };
 const uid = () => 'ly_' + Math.random().toString(36).slice(2, 10);
@@ -138,7 +138,8 @@ export function openSceneEditor({ getState, send, cueId, client }) {
       <select data-fx-add><option value="">＋ Ajouter un effet</option>${Object.entries(FX).map(([k, f]) => `<option value="${k}">${f.label}</option>`).join('')}</select>
       ${fx.map((e, i) => { const f = FX[e.type] || {}; return `<div class="se-fx"><input type="checkbox" data-fx-on="${i}"${e.on !== false ? ' checked' : ''}><span>${f.label || e.type}</span>
         ${f.min != null ? `<input type="range" min="${f.min}" max="${f.max}" step="${f.step}" value="${e.value}" data-fx-val="${i}">` : '<span></span>'}
-        <button class="btn sm ghost" data-fx-del="${i}" title="Retirer">✕</button></div>`; }).join('')}</details>`;
+        <button class="btn sm ghost" data-fx-del="${i}" title="Retirer">✕</button></div>
+        ${f.beat ? `<label class="se-sl"><span>Cadence</span><select data-fx-rate="${i}">${RATES.map(([v, t]) => `<option value="${v}"${(e.rate ?? f.rate) === v ? ' selected' : ''}>${t}</option>`).join('')}</select><span></span></label>` : ''}`; }).join('')}</details>`;
   }
   function frameHtml(l) {
     const fr = l.frame || {};
@@ -226,9 +227,10 @@ export function openSceneEditor({ getState, send, cueId, client }) {
     else if (t.hasAttribute('data-fx-add')) {
       if (!t.value) return;
       const f = FX[t.value];
-      l.effects = [...(l.effects || []), { type: t.value, value: f.def ?? 1, on: true }];
+      l.effects = [...(l.effects || []), { type: t.value, value: f.def ?? 1, on: true, ...(f.beat ? { rate: f.rate } : {}) }];
     } else if (t.dataset.fxOn != null) l.effects[+t.dataset.fxOn].on = t.checked;
     else if (t.dataset.fxVal != null) l.effects[+t.dataset.fxVal].value = +t.value;
+    else if (t.dataset.fxRate != null) l.effects[+t.dataset.fxRate].rate = +t.value;
     else if (t.dataset.fr) {
       const k = t.dataset.fr;
       l.frame = { ...(l.frame || {}), [k]: k === 'on' ? t.checked : t.type === 'range' ? +t.value : t.value };

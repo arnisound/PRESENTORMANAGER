@@ -8,10 +8,15 @@ export const EXT_ACTIONS = [
   ['lower-third', 'Bandeau (titre | sous-titre)'], ['lower-third-off', 'Retirer le bandeau'],
   ['lt-item', 'Bandeau préparé n°'], ['lt-next', 'Bandeau préparé suivant'], ['lt-prev', 'Bandeau préparé précédent'],
   ['timer-start', 'Chrono : démarrer'], ['timer-pause', 'Chrono : pause'], ['timer-reset', 'Chrono : remise à zéro'], ['message', 'Message au présentateur'],
+  ['tap', 'Tempo : taper'], ['beat-sync', 'Tempo : temps 1'], ['bpm', 'Tempo : régler (BPM)'],
+  ['livefx', 'Effet live (bascule) : strobe, flash, couleurs, pulse, secousse, nb, negatif'], ['livefx-off', 'Effets live : tout couper'],
 ];
+// Noms courts des effets live (OSC, MIDI, API) → identifiants.
+const LIVEFX_NAMES = { strobe: 'strobe', stroboscope: 'strobe', flash: 'flash', couleurs: 'colorCycle', colors: 'colorCycle', colorcycle: 'colorCycle',
+  pulse: 'pulse', pulsation: 'pulse', secousse: 'shake', shake: 'shake', nb: 'beatBW', bw: 'beatBW', beatbw: 'beatBW', negatif: 'beatInvert', invert: 'beatInvert', beatinvert: 'beatInvert' };
 const FADERS = new Set(['layer-opacity', 'layer-volume', 'master', 'volume']);
 export const isFader = (act) => FADERS.has(act);
-export const needsArg = (act) => ['column', 'clip', 'layer-clear', 'layer-opacity', 'layer-volume', 'message', 'lower-third', 'lt-item'].includes(act);
+export const needsArg = (act) => ['column', 'clip', 'layer-clear', 'layer-opacity', 'layer-volume', 'message', 'lower-third', 'lt-item', 'bpm', 'livefx'].includes(act);
 
 // Action de la régie pour une commande ; v = 0…1 pour un fader.
 export function toAction(state, m, v = 1) {
@@ -44,6 +49,11 @@ export function toAction(state, m, v = 1) {
     case 'lt-item': return { type: 'lt.show', index: (parseInt(a1, 10) || 1) - 1 };
     case 'lt-next': return { type: 'lt.show', step: 1 };
     case 'lt-prev': return { type: 'lt.show', step: -1 };
+    case 'tap': return { type: 'beat.tap' };
+    case 'beat-sync': return { type: 'beat.sync' };
+    case 'bpm': return +a1 ? { type: 'beat.set', bpm: +a1 } : null;
+    case 'livefx': { const fx = LIVEFX_NAMES[String(a1 || '').toLowerCase()]; return fx ? { type: 'livefx.toggle', fx } : null; }
+    case 'livefx-off': return { type: 'livefx.clear' };
     default: return null;
   }
 }

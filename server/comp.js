@@ -23,7 +23,10 @@ export function cleanFrame(f = {}) {
 }
 
 export const BLENDS = ['normal', 'plus-lighter', 'screen', 'multiply', 'overlay', 'lighten', 'darken', 'difference', 'color-dodge', 'luminosity'];
-export const EFFECTS = ['brightness', 'contrast', 'saturate', 'hue', 'blur', 'grayscale', 'sepia', 'invert', 'mirrorX', 'mirrorY'];
+// Effets animés au tempo (BPM) : intensité 0 à 1, « rate » = nombre de temps par cycle.
+export const BEAT_FX = ['strobe', 'flash', 'colorCycle', 'pulse', 'shake', 'beatBW', 'beatInvert'];
+export const BEAT_RATES = [0.25, 0.5, 1, 2, 4];
+export const EFFECTS = ['brightness', 'contrast', 'saturate', 'hue', 'blur', 'grayscale', 'sepia', 'invert', 'mirrorX', 'mirrorY', ...BEAT_FX];
 export const MASKS = ['none', 'ellipse', 'circle', 'rounded', 'diamond'];
 const LEAD = 150; // ms d'avance pour que tous les écrans démarrent ensemble
 
@@ -66,7 +69,64 @@ function sanitizeTransform(t = {}) {
 }
 export function sanitizeEffects(list) {
   return (Array.isArray(list) ? list : []).filter((e) => EFFECTS.includes(e?.type)).slice(0, 12)
-    .map((e) => ({ type: e.type, value: num(e.value, 1, -10, 360), on: e.on !== false }));
+    .map((e) => {
+      const o = { type: e.type, value: num(e.value, 1, -10, 360), on: e.on !== false };
+      if (BEAT_FX.includes(e.type)) { o.value = num(e.value, 0.8, 0, 1); o.rate = BEAT_RATES.includes(+e.rate) ? +e.rate : 1; }
+      return o;
+    });
+}
+
+// ---------------------------------------------------------------- tempo et effets live
+// Tempo partagé par toutes les sorties : bpm (réglages) + temps 1 (live.beat.t0, horloge serveur).
+// Les effets live s'appliquent à toute la composition (pas aux bandeaux ni aux habillages).
+export const LIVE_FX_DEFAULT = [
+  { type: 'strobe', value: 1, rate: 0.5 }, { type: 'flash', value: 0.7, rate: 1 }, { type: 'colorCycle', value: 0.6, rate: 4 },
+  { type: 'pulse', value: 0.5, rate: 1 }, { type: 'shake', value: 0.4, rate: 1 }, { type: 'beatBW', value: 1, rate: 1 },
+  { type: 'beatInvert', value: 1, rate: 2 },
+];
+export function cleanLiveFx(list) {
+  const got = sanitizeEffects(Array.isArray(list) ? list : []).filter((e) => BEAT_FX.includes(e.type));
+  return LIVE_FX_DEFAULT.map((d) => { const g = got.find((x) => x.type === d.type); return { type: d.type, value: g?.value ?? d.value, rate: g?.rate ?? d.rate }; });
+}
+const taps = [];
+export function beatDispatch(state, a) {
+  const st = state.settings, live = state.live;
+  live.beat ||= { t0: 0 };
+  live.fxOn ||= {};
+  const now = Date.now();
+  switch (a.type) {
+    case 'beat.set': st.bpm = Math.round(num(a.bpm, 120, 30, 300) * 10) / 10; break;
+    case 'beat.nudge': st.bpm = Math.round(num((+st.bpm || 120) + (+a.delta || 0), 120, 30, 300) * 10) / 10; break;
+    case 'beat.sync': live.beat.t0 = now; break; // « temps 1 » maintenant
+    case 'beat.tap': {
+      // Tap tempo : moyenne des derniers intervalles ; une pause de plus de 2 s recommence.
+      if (taps.length && now - taps.at(-1) > 2000) taps.length = 0;
+      taps.push(now);
+      if (taps.length > 8) taps.shift();
+      if (taps.length >= 2) {
+        const avg = (taps.at(-1) - taps[0]) / (taps.length - 1);
+        st.bpm = Math.round(num(60000 / avg, 120, 30, 300) * 10) / 10;
+      }
+      live.beat.t0 = now;
+      break;
+    }
+    case 'livefx.toggle':
+      if (!BEAT_FX.includes(a.fx)) return { error: 'effet inconnu' };
+      live.fxOn = { ...live.fxOn, [a.fx]: a.on ?? !live.fxOn[a.fx] };
+      break;
+    case 'livefx.set': {
+      const list = cleanLiveFx(st.liveFx);
+      const it = list.find((x) => x.type === a.fx);
+      if (!it) return { error: 'effet inconnu' };
+      if (a.value != null) it.value = num(a.value, it.value, 0, 1);
+      if (a.rate != null && BEAT_RATES.includes(+a.rate)) it.rate = +a.rate;
+      st.liveFx = list;
+      break;
+    }
+    case 'livefx.clear': live.fxOn = {}; break;
+    default: return { error: 'action inconnue' };
+  }
+  return { ok: true };
 }
 
 // Remet le modèle d'aplomb (chargement d'un ancien show, données externes…).

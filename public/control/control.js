@@ -2,10 +2,10 @@
 // moniteurs, propriétés Composition / Calque / Clip, navigateur de médias et sources.
 import { brandFor, brandHtml, startPerfReport, deckOf, slideLabel, Client, bindClicker, esc, fmtTime, timerValue, timerVisible, getPin } from '/shared/client.js';
 import { askText } from '/shared/ask.js';
-import { Stage, describe, pdfThumb, joinUrl } from '/shared/renderer.js';
+import { Stage, describe, pdfThumb, joinUrl, beatsNow, setBeatClock } from '/shared/renderer.js';
 import { CompositionView, deckInfo } from '/shared/composition.js';
 import { openSceneEditor } from '/control/scene-editor.js';
-import { FX, FRAME_PRESETS } from '/control/fx-defs.js';
+import { FX, FRAME_PRESETS, RATES } from '/control/fx-defs.js';
 import { openMappingEditor } from '/control/mapping-editor.js';
 import { bindPtz, ptzSettingsHtml, ptzPadHtml, ptzCapable, isPtzCue } from '/control/ptz-pad.js';
 import { openCheck, openBackups } from './safety-ui.js';
@@ -27,7 +27,7 @@ const LOOP_MODES = [['loop', 'Boucle'], ['once', 'Une fois (reste sur la fin)'],
 
 // Fenêtre détachée (« ?panel=public » ou « ?panel=live ») : un seul panneau, plein écran.
 const PANEL = new URLSearchParams(location.search).get('panel');
-const PANEL_NAMES = { run: 'Conducteur', lt: 'Bandeaux', ptz: 'Caméras PTZ', public: 'Public et visio', live: 'Direct', outputs: 'Sorties', media: 'Médias', sources: 'Sources', fx: 'Effets', settings: 'Infos' };
+const PANEL_NAMES = { run: 'Conducteur', lt: 'Bandeaux', ptz: 'Caméras PTZ', public: 'Public et visio', live: 'Direct', outputs: 'Sorties', media: 'Médias', sources: 'Sources', fx: 'Effets', livefx: 'FX live', settings: 'Infos' };
 if (PANEL) { document.body.classList.add('panel-mode'); document.title = (PANEL_NAMES[PANEL] || PANEL) + ' — PresenThor'; document.querySelector('.brand-name')?.setAttribute('data-panel', PANEL_NAMES[PANEL] || PANEL); }
 // Coordination entre la régie et ses fenêtres détachées (retour visio).
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('presenthor-regie') : null;
@@ -176,6 +176,7 @@ function scheduleRender() { if (!renderT) renderT = requestAnimationFrame(() => 
 let projectId = null;
 function onState(state) {
   S = state;
+  setBeatClock(state, client);
   // Autre projet ouvert : sélection et onglets repartent de zéro.
   if (S.project?.id && projectId && S.project.id !== projectId) { sel = null; selLayerId = null; queueMicrotask(() => renderBrowser(true)); }
   projectId = S.project?.id || projectId;
@@ -418,7 +419,8 @@ function effectsBlock(target, effects = [], mask = 'none') {
       const f = FX[e.type];
       return `<div class="fx"><input type="checkbox" data-fx-on="${target}:${i}"${e.on !== false ? ' checked' : ''}><span>${f.label}</span>
         ${f.min != null ? `<input type="range" min="${f.min}" max="${f.max}" step="${f.step}" value="${e.value}" data-fx-val="${target}:${i}"><output>${fmt2(e.value)}</output>` : '<span></span><span></span>'}
-        <button class="btn sm ghost" data-act="fx-remove" data-target="${target}" data-i="${i}">✕</button></div>`;
+        <button class="btn sm ghost" data-act="fx-remove" data-target="${target}" data-i="${i}">✕</button></div>
+        ${f.beat ? `<div class="fx-rate"><span class="hint">Cadence</span><select data-fx-rate="${target}:${i}">${sel_(RATES, e.rate ?? f.rate)}</select><span class="hint">à ${fmtBpm(S.settings.bpm)} BPM</span></div>` : ''}`;
     }).join('') || '<span class="hint">Aucun effet. Vous pouvez aussi glisser un effet depuis l\'onglet « Effets ».</span>'}
     ${field('Masque', `<select data-bind="${target}:mask">${sel_(MASKS, mask)}</select>`)}</div>`;
 }
@@ -667,7 +669,7 @@ function renderBrowser(force = false) {
   for (const b of $('#br-tabs').children) b.classList.toggle('active', b.dataset.btab === btab);
   $('#popout').title = `Ouvrir « ${PANEL_NAMES[btab] || btab} » dans une fenêtre séparée (autre écran, plein écran…)`;
   const el = $('#browser');
-  const html = { media: tabMedia, sources: tabSources, fx: tabFx, outputs: tabOutputs, public: tabPublic, live: tabLive, settings: tabSettings, ptz: tabPtz, run: () => runTabHtml(S, runCtl.openId()), lt: () => ltTabHtml(S, ltCtl.ui) }[btab]();
+  const html = { media: tabMedia, sources: tabSources, fx: tabFx, livefx: tabLiveFx, outputs: tabOutputs, public: tabPublic, live: tabLive, settings: tabSettings, ptz: tabPtz, run: () => runTabHtml(S, runCtl.openId()), lt: () => ltTabHtml(S, ltCtl.ui) }[btab]();
   patch(el, html, force && !isEditing(el));
   if (btab === 'public' || btab === 'settings') fillQr(el);
   if (btab === 'public') attachGuestPreviews();
@@ -702,10 +704,40 @@ function tabSources() {
 
 function tabFx() {
   return `<span class="hint">Glissez un effet sur l'en-tête d'un calque (tout le calque) ou sur un clip.</span>
-    ${Object.entries(FX).map(([k, f]) => `<div class="list-item" draggable="true" data-fx="${k}"><span class="ico">✨</span><span>${f.label}</span></div>`).join('')}
+    ${Object.entries(FX).filter(([, f]) => !f.beat).map(([k, f]) => `<div class="list-item" draggable="true" data-fx="${k}"><span class="ico">✨</span><span>${f.label}</span></div>`).join('')}
+    <h2>Au tempo (${fmtBpm(S.settings.bpm)} BPM)</h2>
+    ${Object.entries(FX).filter(([, f]) => f.beat).map(([k, f]) => `<div class="list-item" draggable="true" data-fx="${k}"><span class="ico">${f.ico}</span><span>${f.label}</span></div>`).join('')}
+    <span class="hint">Pour toute la sortie d'un coup : onglet « ⚡ FX live ».</span>
     <h2>Masques</h2>
     ${MASKS.slice(1).map(([k, l]) => `<div class="list-item" draggable="true" data-mask="${k}"><span class="ico">◐</span><span>${l}</span></div>`).join('')}
     <span class="hint">Astuce : une image PNG avec transparence (ex. masque ovale) sur un calque du dessus fait office de cache.</span>`;
+}
+
+const fmtBpm = (v) => String(Math.round((+v || 120) * 10) / 10).replace('.', ',');
+// Effets live : tempo (tap, ±, synchro) et pad d'effets sur toute la composition.
+function tabLiveFx() {
+  const st = S.settings, on = S.live.fxOn || {};
+  const items = st.liveFx || [];
+  return `<div class="lfx">
+    <div class="lfx-tempo">
+      <div class="lfx-bpm"><span class="beat-dot" data-beat-dot></span><b>${fmtBpm(st.bpm)}</b><small>BPM</small></div>
+      <button class="btn primary lfx-tap" data-beat="tap" title="Tapez au moins 2 fois en rythme (touche T)">TAP</button>
+      <div class="lfx-nudge"><button class="btn sm" data-beat="nudge" data-d="-1">−1</button><button class="btn sm" data-beat="nudge" data-d="1">+1</button>
+        <button class="btn sm" data-beat="half" title="Diviser le tempo par 2">/2</button><button class="btn sm" data-beat="double" title="Doubler le tempo">×2</button></div>
+      <label class="lfx-num">Tempo <input type="number" min="30" max="300" step="0.1" value="${+st.bpm || 120}" data-beat-set></label>
+      <button class="btn" data-beat="sync" title="Recale le temps 1 maintenant">Temps 1</button>
+      <span class="spacer"></span>
+      <button class="btn danger" data-livefx-clear ${Object.values(on).some(Boolean) ? '' : 'disabled'}>Tout couper</button>
+    </div>
+    <div class="lfx-pad">${items.map((e) => {
+      const f = FX[e.type] || {};
+      return `<div class="lfx-cell${on[e.type] ? ' on' : ''}">
+        <button class="lfx-btn" data-livefx="${e.type}" title="Clic : allumer / éteindre · Maintenir : seulement tant qu'on appuie"><span class="ico">${f.ico || '✨'}</span>${esc(f.label || e.type)}</button>
+        <input type="range" min="0" max="1" step="0.05" value="${e.value}" data-livefx-val="${e.type}" title="Intensité">
+        <select data-livefx-rate="${e.type}" title="Cadence">${sel_(RATES, e.rate)}</select></div>`;
+    }).join('')}</div>
+    <span class="hint">Les effets live s'appliquent à toute la composition, sur toutes les sorties, synchronisés au tempo. Les bandeaux et habillages restent propres. Effets au tempo sur un seul calque ou un seul clip : onglet « Effets ».</span>
+  </div>`;
 }
 
 function outputSources() {
@@ -1171,9 +1203,14 @@ document.addEventListener('change', (e) => {
     const target = el.dataset.addFx;
     const o = targetObj(target);
     const def = FX[el.value];
-    setTarget(target, { effects: [...(o.effects || []), { type: el.value, value: def.def ?? 1, on: true }] });
+    setTarget(target, { effects: [...(o.effects || []), { type: el.value, value: def.def ?? 1, on: true, ...(def.beat ? { rate: def.rate } : {}) }] });
     el.value = '';
     return;
+  }
+  if (el.dataset.fxRate) {
+    const [target, i] = el.dataset.fxRate.split(':');
+    const o = targetObj(target);
+    return setTarget(target, { effects: o.effects.map((x, k) => (k === +i ? { ...x, rate: +el.value } : x)) });
   }
   if (el.dataset.fxOn) {
     const [target, i] = el.dataset.fxOn.split(':');
@@ -1378,6 +1415,57 @@ function renderSafety() {
 $('#show-name').addEventListener('change', (e) => send({ type: 'show.rename', name: e.target.value }));
 $('#blackout').onclick = () => send({ type: 'blackout.toggle' });
 // Fondu général : bouton marche/arrêt + durée (aussi touche F).
+// ------------------------------------------------------------------ tempo et effets live
+const beat = (a) => send(a).then((r) => r?.error && toast(r.error));
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-beat]');
+  if (b) {
+    const k = b.dataset.beat, bpm = +S.settings.bpm || 120;
+    if (k === 'tap') beat({ type: 'beat.tap' });
+    if (k === 'sync') beat({ type: 'beat.sync' });
+    if (k === 'nudge') beat({ type: 'beat.nudge', delta: +b.dataset.d });
+    if (k === 'half') beat({ type: 'beat.set', bpm: bpm / 2 });
+    if (k === 'double') beat({ type: 'beat.set', bpm: bpm * 2 });
+    return;
+  }
+  if (e.target.closest('[data-livefx-clear]')) beat({ type: 'livefx.clear' });
+});
+// Pad : clic = allumer / éteindre ; maintenu plus de 0,35 s = actif seulement pendant l'appui.
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-livefx]');
+  if (!b) return;
+  const fx = b.dataset.livefx, wasOn = !!S.live.fxOn?.[fx], t0 = performance.now();
+  beat({ type: 'livefx.toggle', fx, on: !wasOn });
+  const up = () => {
+    window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+    if (!wasOn && performance.now() - t0 > 350) beat({ type: 'livefx.toggle', fx, on: false });
+  };
+  window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+});
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.dataset.livefxVal) throttled('lfx' + el.dataset.livefxVal, () => beat({ type: 'livefx.set', fx: el.dataset.livefxVal, value: +el.value }));
+});
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.dataset.livefxRate) { beat({ type: 'livefx.set', fx: el.dataset.livefxRate, rate: +el.value }); el.blur(); }
+  if (el.hasAttribute('data-beat-set')) { beat({ type: 'beat.set', bpm: +el.value }); el.blur(); }
+});
+// Témoins du tempo (en-tête et onglet FX live) : clignotent sur chaque temps.
+(function beatBlink() {
+  if (S) {
+    const b = beatsNow(), ph = b - Math.floor(b);
+    const down = Math.floor(b) % 4 === 0;
+    for (const d of document.querySelectorAll('[data-beat-dot]')) { d.classList.toggle('on', ph < 0.18); d.classList.toggle('down', down); }
+    const chip = $('#bpm-val');
+    if (chip) { const v = fmtBpm(S.settings.bpm); if (chip.textContent !== v) chip.textContent = v; }
+    $('#bpm-ctl')?.classList.toggle('fx', Object.values(S.live.fxOn || {}).some(Boolean));
+  }
+  requestAnimationFrame(beatBlink);
+})();
+if ($('#bpm-tap')) $('#bpm-tap').onclick = () => beat({ type: 'beat.tap' });
+if ($('#bpm-open')) $('#bpm-open').onclick = () => { btab = 'livefx'; renderBrowser(true); };
+
 $('#fade-btn').onclick = () => send({ type: 'settings.update', patch: { fadeAll: !S.settings.fadeAll } });
 $('#fade-ms').onchange = (e) => { send({ type: 'settings.update', patch: { fadeAllMs: +e.target.value, fadeAll: true } }); e.target.blur(); };
 function renderFade() {
@@ -1529,7 +1617,7 @@ document.addEventListener('drop', async (e) => {
     ptab = target;
     const o = targetObj(target);
     if (d.kind === 'mask') return setTarget(target, { mask: d.mask });
-    return setTarget(target, { effects: [...(o.effects || []), { type: d.fx, value: FX[d.fx].def ?? 1, on: true }] });
+    return setTarget(target, { effects: [...(o.effects || []), { type: d.fx, value: FX[d.fx].def ?? 1, on: true, ...(FX[d.fx].beat ? { rate: FX[d.fx].rate } : {}) }] });
   }
   if (!cell) return;
   const to = { layerId: cell.dataset.layer, col: +cell.dataset.col };
@@ -1573,6 +1661,7 @@ window.addEventListener('keydown', (e) => {
     if (i < S.comp.columns.length) send({ type: 'comp.column.trigger', col: i });
   }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel && selCue()) { e.preventDefault(); send({ type: 'comp.cell.set', ...sel, cueId: null }); }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 't' || e.key === 'T')) send({ type: 'beat.tap' });
   if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'f' || e.key === 'F')) send({ type: 'settings.update', patch: { fadeAll: !S.settings.fadeAll } });
   // Bandeaux préparés : L = suivant, Maj+L = précédent, K = retirer.
   if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'l' || e.key === 'L')) send({ type: 'lt.show', step: e.shiftKey ? -1 : 1 }).then((r) => r?.error && toast(r.error));

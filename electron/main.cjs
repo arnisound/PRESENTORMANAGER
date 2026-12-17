@@ -35,7 +35,7 @@ let control;
 const outputs = new Map(); // outputId -> BrowserWindow
 const panels = new Map(); // nom du panneau détaché -> BrowserWindow
 let quitting = false;
-const PANEL_LABELS = { media: 'Médias', sources: 'Sources', fx: 'Effets', outputs: 'Sorties', public: 'Public et visio', live: 'Direct', lt: 'Bandeaux', run: 'Conducteur', ptz: 'Caméras PTZ', settings: 'Infos' };
+const PANEL_LABELS = { media: 'Médias', sources: 'Sources', fx: 'Effets', livefx: 'FX live', outputs: 'Sorties', public: 'Public et visio', live: 'Direct', lt: 'Bandeaux', run: 'Conducteur', ptz: 'Caméras PTZ', settings: 'Infos' };
 const prefsFile = () => path.join(app.getPath('userData'), 'desktop.json');
 let prefs = { outputs: {}, panels: {}, control: {}, globalClicker: false };
 

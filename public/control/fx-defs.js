@@ -10,7 +10,17 @@ export const FX = {
   invert: { label: 'Négatif', min: 0, max: 1, step: 0.05, def: 1 },
   mirrorX: { label: 'Miroir horizontal' },
   mirrorY: { label: 'Miroir vertical' },
+  // Effets au tempo (BPM) : intensité + cadence en temps.
+  strobe: { label: 'Stroboscope', min: 0, max: 1, step: 0.05, def: 1, beat: true, rate: 0.5, ico: '⚡' },
+  flash: { label: 'Flash au temps', min: 0, max: 1, step: 0.05, def: 0.7, beat: true, rate: 1, ico: '💥' },
+  colorCycle: { label: 'Couleurs en boucle', min: 0, max: 1, step: 0.05, def: 0.6, beat: true, rate: 4, ico: '🌈' },
+  pulse: { label: 'Pulsation (zoom)', min: 0, max: 1, step: 0.05, def: 0.5, beat: true, rate: 1, ico: '💓' },
+  shake: { label: 'Secousse', min: 0, max: 1, step: 0.05, def: 0.4, beat: true, rate: 1, ico: '〰' },
+  beatBW: { label: 'Noir & blanc au temps', min: 0, max: 1, step: 0.05, def: 1, beat: true, rate: 1, ico: '◐' },
+  beatInvert: { label: 'Négatif au temps', min: 0, max: 1, step: 0.05, def: 1, beat: true, rate: 2, ico: '◑' },
 };
+// Cadences des effets au tempo : nombre de temps par cycle.
+export const RATES = [[0.25, '1/4 temps'], [0.5, '1/2 temps'], [1, '1 temps'], [2, '2 temps'], [4, '1 mesure']];
 
 // Encadrement : modèles prêts à l'emploi (color: null = couleur d'accent de l'entreprise).
 export const FRAME_PRESETS = {
